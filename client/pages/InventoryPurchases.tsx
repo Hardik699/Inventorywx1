@@ -58,6 +58,7 @@ type SavedPurchaseLine = {
 
 type Purchase = {
   id: string;
+  purchaseId: string;
   warehouseId: string;
   warehouseName: string;
   vendor: string;
@@ -66,19 +67,20 @@ type Purchase = {
   items: SavedPurchaseLine[];
   total: number;
   status: "Pending" | "Approved";
+  activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
 };
 
 type PurchaseLog = {
   id: string;
   purchaseId: string;
   action: "created" | "updated" | "deleted" | "approved";
+  invoice: string;
   actor: string;
   timestamp: string;
   summary: string[];
 };
 
 const purchaseStorageKey = "inventory-purchases";
-const purchaseLogStorageKey = "inventory-purchase-logs";
 const vendorStorageKey = "inventory-vendors";
 const inputClass =
   "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
@@ -117,21 +119,29 @@ function createLine(): PurchaseLine {
   };
 }
 
+async function inventoryRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/api/inventory/purchases${path}`, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.error || "Purchase request failed.");
+  return result.data as T;
+}
+
+function asPurchase(record: any): Purchase {
+  return { ...record, id: record.purchaseId, purchaseId: record.purchaseId };
+}
+
 function formatAmount(value: number) {
   return value.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-}
-
-function getPurchaseChanges(before: Purchase, after: Purchase) {
-  return [
-    ...(before.invoice !== after.invoice ? ["Invoice number changed"] : []),
-    ...(before.purchasedAt !== after.purchasedAt ? ["Purchase date changed"] : []),
-    ...(before.warehouseId !== after.warehouseId ? ["Warehouse changed"] : []),
-    ...(before.vendor !== after.vendor ? ["Vendor changed"] : []),
-    ...(JSON.stringify(before.items) !== JSON.stringify(after.items) ? ["Purchase items or totals changed"] : []),
-  ];
 }
 
 type Props = {
@@ -143,11 +153,7 @@ type Props = {
     changes: { product: PurchaseProduct; before: PurchaseProduct | null }[],
     categories: string[],
   ) => void;
-  onApplyStock: (
-    warehouseId: string,
-    items: { productId: string; variation: string; unit: string; quantity: number }[],
-    direction: 1 | -1,
-  ) => void;
+  onStockUpdated: () => void;
 };
 
 export default function InventoryPurchases({
@@ -156,20 +162,18 @@ export default function InventoryPurchases({
   categories,
   units,
   onSaveProducts,
-  onApplyStock,
+  onStockUpdated,
 }: Props) {
-  const [purchases, setPurchases] = useState<Purchase[]>(() =>
-    readStored<Purchase[]>(purchaseStorageKey, []),
-  );
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [loadingPurchases, setLoadingPurchases] = useState(true);
+  const [savingPurchase, setSavingPurchase] = useState(false);
   const [vendors, setVendors] = useState<string[]>(() =>
     readStored<string[]>(vendorStorageKey, []),
   );
   const [view, setView] = useState<"list" | "form" | "detail" | "logs">("list");
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
-  const [purchaseLogs, setPurchaseLogs] = useState<PurchaseLog[]>(() =>
-    readStored<PurchaseLog[]>(purchaseLogStorageKey, []),
-  );
+  const [purchaseLogs, setPurchaseLogs] = useState<PurchaseLog[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [vendor, setVendor] = useState("");
   const [newVendor, setNewVendor] = useState("");
@@ -179,16 +183,31 @@ export default function InventoryPurchases({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(purchaseStorageKey, JSON.stringify(purchases));
-  }, [purchases]);
-
-  useEffect(() => {
     localStorage.setItem(vendorStorageKey, JSON.stringify(vendors));
   }, [vendors]);
 
-  useEffect(() => {
-    localStorage.setItem(purchaseLogStorageKey, JSON.stringify(purchaseLogs));
-  }, [purchaseLogs]);
+  const loadPurchases = async () => {
+    setLoadingPurchases(true);
+    try {
+      const legacy = readStored<any[]>(purchaseStorageKey, []);
+      const data = legacy.length
+        ? await inventoryRequest<any[]>("/migrate", {
+            method: "POST",
+            body: JSON.stringify(legacy.map(({ id, status, ...purchase }) => ({ id, status, purchase }))),
+          })
+        : await inventoryRequest<any[]>("");
+      setPurchases(data.map(asPurchase));
+      if (legacy.length) localStorage.removeItem(purchaseStorageKey);
+      const activity = await inventoryRequest<PurchaseLog[]>("/activity");
+      setPurchaseLogs(activity.map((entry: any, index) => ({ ...entry, id: String(entry._id || `${entry.purchaseId}-${index}`), timestamp: new Date(entry.timestamp).toISOString() })));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not load purchases.");
+    } finally {
+      setLoadingPurchases(false);
+    }
+  };
+
+  useEffect(() => { void loadPurchases(); }, []);
 
   const resetForm = () => {
     setEditingPurchaseId(null);
@@ -221,7 +240,7 @@ export default function InventoryPurchases({
     setError("");
   };
 
-  const savePurchase = (event: React.FormEvent<HTMLFormElement>) => {
+  const savePurchase = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const complete = lines.length > 0 && lines.every((line) => {
       const hasProduct = line.isNewProduct
@@ -320,13 +339,7 @@ export default function InventoryPurchases({
       };
     });
 
-    onSaveProducts([...changedProducts.values()], nextCategories);
-
-    const previousPurchase = editingPurchaseId
-      ? purchases.find((item) => item.id === editingPurchaseId)
-      : null;
-    const purchase: Purchase = {
-      id: editingPurchaseId || `${Date.now()}-${Math.random()}`,
+    const payload = {
       warehouseId: warehouse.id,
       warehouseName: warehouse.name,
       vendor,
@@ -334,70 +347,59 @@ export default function InventoryPurchases({
       purchasedAt,
       items,
       total: items.reduce((sum, item) => sum + item.total, 0),
-      status: previousPurchase?.status || "Pending",
     };
-    if (previousPurchase?.status === "Approved") {
-      onApplyStock(previousPurchase.warehouseId, previousPurchase.items, -1);
-      onApplyStock(purchase.warehouseId, items, 1);
+    setSavingPurchase(true);
+    try {
+      const saved = asPurchase(await inventoryRequest<any>(editingPurchaseId ? `/${editingPurchaseId}` : "", {
+        method: editingPurchaseId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      }));
+      onSaveProducts([...changedProducts.values()], nextCategories);
+      setPurchases((current) => editingPurchaseId
+        ? current.map((item) => item.purchaseId === saved.purchaseId ? saved : item)
+        : [saved, ...current]);
+      setSelectedPurchaseId(saved.purchaseId);
+      setEditingPurchaseId(null);
+      setError("");
+      setView("detail");
+      await loadPurchases();
+      onStockUpdated();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not save the purchase.");
+    } finally {
+      setSavingPurchase(false);
     }
-    setPurchases((current) => previousPurchase
-      ? current.map((item) => item.id === purchase.id ? purchase : item)
-      : [purchase, ...current]);
-    const changes = previousPurchase ? getPurchaseChanges(previousPurchase, purchase) : [];
-    setPurchaseLogs((current) => [{
-      id: `${Date.now()}-${Math.random()}`,
-      purchaseId: purchase.id,
-      action: previousPurchase ? "updated" : "created",
-      actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
-      timestamp: new Date().toISOString(),
-      summary: previousPurchase
-        ? changes.length ? changes : ["Purchase saved with no field changes"]
-        : [`Purchase created · Invoice ${purchase.invoice}`],
-    }, ...current]);
-    setSelectedPurchaseId(purchase.id);
-    setEditingPurchaseId(null);
-    setError("");
-    setView("detail");
   };
 
-  const deletePurchase = (id: string) => {
+  const deletePurchase = async (id: string) => {
     if (!window.confirm("Delete this purchase?")) return;
-    const purchase = purchases.find((item) => item.id === id);
-    if (purchase) {
-      setPurchaseLogs((current) => [{
-        id: `${Date.now()}-${Math.random()}`,
-        purchaseId: id,
-        action: "deleted",
-        actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
-        timestamp: new Date().toISOString(),
-        summary: [`Purchase deleted · Invoice ${purchase.invoice}`],
-      }, ...current]);
+    try {
+      await inventoryRequest(`/${id}`, { method: "DELETE" });
+      setSelectedPurchaseId(null);
+      setView("list");
+      setError("");
+      await loadPurchases();
+      onStockUpdated();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not delete the purchase.");
     }
-    if (purchase?.status === "Approved") {
-      onApplyStock(purchase.warehouseId, purchase.items, -1);
-    }
-    setPurchases((current) => current.filter((item) => item.id !== id));
-    setSelectedPurchaseId(null);
-    setView("list");
   };
 
-  const approvePurchase = (purchase: Purchase) => {
+  const approvePurchase = async (purchase: Purchase) => {
     if (purchase.status !== "Pending") return;
-    onApplyStock(purchase.warehouseId, purchase.items, 1);
-    setPurchases((current) => current.map((item) => item.id === purchase.id ? { ...item, status: "Approved" } : item));
-    setPurchaseLogs((current) => [{
-      id: `${Date.now()}-${Math.random()}`,
-      purchaseId: purchase.id,
-      action: "approved",
-      actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
-      timestamp: new Date().toISOString(),
-      summary: [`Purchase approved · item quantities added to ${purchase.warehouseName}`],
-    }, ...current]);
+    try {
+      await inventoryRequest(`/${purchase.purchaseId}/approve`, { method: "POST" });
+      setError("");
+      await loadPurchases();
+      onStockUpdated();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not approve the purchase.");
+    }
   };
 
   const editPurchase = (purchase: Purchase) => {
-    setEditingPurchaseId(purchase.id);
-    setSelectedPurchaseId(purchase.id);
+    setEditingPurchaseId(purchase.purchaseId);
+    setSelectedPurchaseId(purchase.purchaseId);
     setWarehouseId(purchase.warehouseId);
     setVendor(purchase.vendor);
     setNewVendor("");
@@ -454,12 +456,16 @@ export default function InventoryPurchases({
             </div>
           </div>
 
-          {purchases.length ? (
+          {error && <p role="alert" className="mb-4 rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
+          {loadingPurchases ? (
+            <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-10 text-center text-slate-400">Loading purchase orders…</div>
+          ) : purchases.length ? (
             <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
+                <table className="w-full min-w-[1080px] text-left text-sm">
                   <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
                     <tr>
+                      <th className="px-4 py-3">Purchase ID</th>
                       <th className="px-4 py-3">Invoice</th>
                       <th className="px-4 py-3">Date</th>
                       <th className="px-4 py-3">Warehouse</th>
@@ -472,9 +478,10 @@ export default function InventoryPurchases({
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
                     {purchases.map((purchase) => (
-                      <tr key={purchase.id} className="text-slate-200 hover:bg-slate-800/40">
+                      <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
+                        <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
                         <td className="px-4 py-4 font-medium text-white">
-                          <button type="button" onClick={() => { setSelectedPurchaseId(purchase.id); setView("detail"); }} className="text-left hover:text-cyan-300 focus-visible:outline-none focus-visible:underline" aria-label={`Open purchase ${purchase.invoice}`}>
+                          <button type="button" onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("detail"); }} className="text-left hover:text-cyan-300 focus-visible:outline-none focus-visible:underline" aria-label={`Open purchase ${purchase.invoice}`}>
                             {purchase.invoice}
                           </button>
                         </td>
@@ -496,10 +503,10 @@ export default function InventoryPurchases({
                             <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedPurchaseId(purchase.id); setView("logs"); }} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white" aria-label={`View log for purchase ${purchase.invoice}`}>
+                            <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("logs"); }} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white" aria-label={`View log for purchase ${purchase.invoice}`}>
                               <History className="h-4 w-4" />
                             </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={() => deletePurchase(purchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white" aria-label={`Delete purchase ${purchase.invoice}`}>
+                            <Button type="button" variant="outline" size="sm" onClick={() => deletePurchase(purchase.purchaseId)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white" aria-label={`Delete purchase ${purchase.invoice}`}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
@@ -532,8 +539,8 @@ export default function InventoryPurchases({
               <Button type="button" variant="ghost" size="icon" onClick={() => setView("list")} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back to purchases"><ArrowLeft className="h-5 w-5" /></Button>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Purchase order</p>
-                <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Invoice {selectedPurchase.invoice}</h1>
-                <p className="mt-1 text-sm text-slate-400">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</p>
+                <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{selectedPurchase.purchaseId}</h1>
+                <p className="mt-1 text-sm text-slate-400">Invoice {selectedPurchase.invoice} · {new Date(selectedPurchase.purchasedAt).toLocaleString()}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -547,6 +554,7 @@ export default function InventoryPurchases({
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
               <h2 className="mb-4 font-semibold text-white">Purchase details</h2>
               <dl className="grid grid-cols-2 gap-4 text-sm">
+                <div><dt className="text-slate-400">Purchase ID</dt><dd className="mt-1 font-medium text-cyan-300">{selectedPurchase.purchaseId}</dd></div>
                 <div><dt className="text-slate-400">Invoice</dt><dd className="mt-1 font-medium text-white">{selectedPurchase.invoice}</dd></div>
                 <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
@@ -578,7 +586,7 @@ export default function InventoryPurchases({
             <Button type="button" variant="ghost" size="icon" onClick={() => setView(selectedPurchase ? "detail" : "list")} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back"><ArrowLeft className="h-5 w-5" /></Button>
             <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Purchase history</p><h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{selectedPurchase ? `Invoice ${selectedPurchase.invoice} log` : "Purchase log"}</h1></div>
           </div>
-          {selectedPurchaseLogs.length ? <div className="space-y-3">{selectedPurchaseLogs.map((log) => <article key={log.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold capitalize text-white">{log.action}</p><time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time></div><p className="mt-1 text-sm text-slate-400">By {log.actor}</p><ul className="mt-3 space-y-1 text-sm text-slate-200">{log.summary.map((item) => <li key={item}>{item}</li>)}</ul></article>)}</div> : <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-8 text-center text-slate-400">No activity recorded for this purchase yet.</div>}
+          {selectedPurchaseLogs.length ? <div className="space-y-3">{selectedPurchaseLogs.map((log) => <article key={log.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold capitalize text-white">{log.action}</p><time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time></div><p className="mt-1 text-sm text-slate-400">By {log.actor}</p><ul className="mt-3 space-y-1 text-sm text-slate-200">{log.summary.map((item, index) => <li key={`${log.id}-${index}`}>{item}</li>)}</ul></article>)}</div> : <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-8 text-center text-slate-400">No activity recorded for this purchase yet.</div>}
         </section>
       ) : (
         <>
@@ -797,7 +805,7 @@ export default function InventoryPurchases({
             {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
             <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
               <Button type="button" variant="outline" onClick={() => setView(editingPurchaseId ? "detail" : "list")} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">Cancel</Button>
-              <Button type="submit" className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><Plus className="mr-2 h-4 w-4" /> {editingPurchaseId ? "Save Changes" : "Save Purchase"}</Button>
+              <Button type="submit" disabled={savingPurchase} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><Plus className="mr-2 h-4 w-4" /> {savingPurchase ? "Saving…" : editingPurchaseId ? "Save Changes" : "Save Purchase"}</Button>
             </div>
           </form>
         </>

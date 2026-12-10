@@ -3,6 +3,7 @@ import { User } from "../models/User";
 import { SalaryRecord } from "../models/SalaryRecord";
 import { requireAdmin } from "../middleware/auth";
 import { LoginLog } from "../models/LoginLog";
+import { createInventorySession, getInventorySessionToken, requireInventorySession, revokeInventorySession } from "../middleware/inventoryAuth";
 
 const router = Router();
 
@@ -106,6 +107,14 @@ const login: RequestHandler = async (req, res) => {
       status: "success",
     });
 
+    const token = await createInventorySession(user.username, user.role as "admin" | "it" | "hr");
+    res.cookie("inventory_session", token, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 1000 * 60 * 60 * 24 * 14,
+      path: "/",
+    });
     res.json({
       success: true,
       data: {
@@ -254,6 +263,12 @@ const createUserSetup: RequestHandler = async (req, res) => {
 };
 
 router.post("/login", login);
+router.post("/logout", requireInventorySession, async (req, res) => {
+  const token = getInventorySessionToken(req);
+  if (token) await revokeInventorySession(token);
+  res.clearCookie("inventory_session", { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/" });
+  res.json({ success: true });
+});
 router.post("/change-password", changePassword);
 router.post("/create-user", requireAdmin, createUser);
 router.post("/setup/create-user", createUserSetup);

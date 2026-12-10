@@ -53,14 +53,10 @@ type Warehouse = {
 
 type StockBalance = {
   productId: string;
+  productName: string;
+  category: string;
   warehouseId: string;
-  variation: string;
-  unit: string;
-  quantity: number;
-};
-
-type StockPurchaseLine = {
-  productId: string;
+  warehouseName: string;
   variation: string;
   unit: string;
   quantity: number;
@@ -84,7 +80,6 @@ const categoryStorageKey = "inventory-categories";
 const variationOptionStorageKey = "inventory-variation-options";
 const unitOptionStorageKey = "inventory-unit-options";
 const productLogStorageKey = "inventory-product-logs";
-const stockStorageKey = "inventory-stock-balances";
 const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
 const fieldClass =
@@ -138,9 +133,7 @@ export default function Inventory() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>(() =>
     readStored<Warehouse[]>(warehouseStorageKey, []),
   );
-  const [stockBalances, setStockBalances] = useState<StockBalance[]>(() =>
-    readStored<StockBalance[]>(stockStorageKey, []),
-  );
+  const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
   const [categories, setCategories] = useState<string[]>(() =>
     readStored<string[]>(categoryStorageKey, []),
   );
@@ -173,7 +166,7 @@ export default function Inventory() {
     | "warehouses"
     | "warehouse-form"
     | "purchases"
-  >("products");
+  >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
@@ -205,10 +198,6 @@ export default function Inventory() {
   }, [warehouses]);
 
   useEffect(() => {
-    localStorage.setItem(stockStorageKey, JSON.stringify(stockBalances));
-  }, [stockBalances]);
-
-  useEffect(() => {
     localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
   }, [categories]);
 
@@ -224,31 +213,19 @@ export default function Inventory() {
     localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
   }, [logs]);
 
-  const applyPurchaseStock = (
-    warehouseId: string,
-    items: StockPurchaseLine[],
-    direction: 1 | -1,
-  ) => {
-    setStockBalances((current) => {
-      const next = [...current];
-      items.forEach((item) => {
-        const index = next.findIndex((balance) =>
-          balance.productId === item.productId &&
-          balance.warehouseId === warehouseId &&
-          balance.variation === item.variation &&
-          balance.unit === item.unit,
-        );
-        const quantity = (index >= 0 ? next[index].quantity : 0) + direction * item.quantity;
-        if (index >= 0) {
-          if (quantity === 0) next.splice(index, 1);
-          else next[index] = { ...next[index], quantity };
-        } else if (quantity > 0) {
-          next.push({ ...item, warehouseId, quantity });
-        }
+  const refreshStock = async () => {
+    try {
+      const response = await fetch("/api/inventory/purchases/stock", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("authToken") || ""}` },
       });
-      return next;
-    });
+      const result = await response.json();
+      if (response.ok && result.success) setStockBalances(result.data);
+    } catch {
+      setStockBalances([]);
+    }
   };
+
+  useEffect(() => { void refreshStock(); }, []);
 
   const resetForm = () => {
     setEditingProductId(null);
@@ -894,7 +871,7 @@ export default function Inventory() {
                 warehouses={warehouses}
                 categories={categories}
                 units={unitOptions}
-                onApplyStock={applyPurchaseStock}
+                onStockUpdated={refreshStock}
                 onSaveProducts={(changes, nextCategories) => {
                   setProducts((current) => current
                     .map((product) => changes.find((change) => change.product.id === product.id)?.product || product)

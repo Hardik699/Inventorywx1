@@ -36,6 +36,7 @@ export default function AppNav() {
   const [currentUser, setCurrentUser] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [pendingPurchases, setPendingPurchases] = useState(0);
 
   // Check authentication status
   useEffect(() => {
@@ -48,7 +49,28 @@ export default function AppNav() {
     setCurrentUser(user || "");
   }, [location]);
 
+  useEffect(() => {
+    if (!isAuthenticated || !["admin", "it", "hr"].includes(userRole)) {
+      setPendingPurchases(0);
+      return;
+    }
+    let active = true;
+    const loadPending = async () => {
+      try {
+        const response = await fetch("/api/inventory/purchases/pending-count", { credentials: "same-origin" });
+        const result = await response.json();
+        if (active && result.success) setPendingPurchases(result.data.count);
+      } catch {
+        if (active) setPendingPurchases(0);
+      }
+    };
+    loadPending();
+    const interval = window.setInterval(loadPending, 30000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [isAuthenticated, userRole, location]);
+
   const handleLogout = () => {
+    void fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
     localStorage.removeItem("isAuthenticated");
     localStorage.removeItem("userRole");
     localStorage.removeItem("currentUser");
@@ -375,6 +397,17 @@ export default function AppNav() {
           </div>
         </div>
       </nav>
+      {isAuthenticated && pendingPurchases > 0 && (
+        <div className="border-b border-amber-300/20 bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-amber-500/20 px-4 py-3 text-amber-100 shadow-lg">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">Purchase approval needs your review</p>
+              <p className="mt-0.5 text-sm text-amber-100/80">{pendingPurchases} purchase{pendingPurchases === 1 ? " is" : "s are"} waiting. Review and approve to add the items to Live Stock.</p>
+            </div>
+            <Button size="sm" onClick={() => navigate("/inventory?section=purchases")} className="bg-amber-300 text-slate-950 hover:bg-amber-200">Review purchases</Button>
+          </div>
+        </div>
+      )}
 
       {/* Change Password Modal */}
       <ChangePasswordModal

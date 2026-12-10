@@ -19,7 +19,10 @@ type Product = {
 type Warehouse = { id: string; name: string; address: string };
 type StockBalance = {
   productId: string;
+  productName: string;
+  category: string;
   warehouseId: string;
+  warehouseName: string;
   variation: string;
   unit: string;
   quantity: number;
@@ -38,14 +41,33 @@ function formatQuantity(value: number) {
 export default function InventoryLiveStock({ products, warehouses, stock }: Props) {
   const [query, setQuery] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("all");
+  const allWarehouses = useMemo(() => {
+    const byId = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
+    stock.forEach((entry) => {
+      if (!byId.has(entry.warehouseId)) byId.set(entry.warehouseId, { id: entry.warehouseId, name: entry.warehouseName, address: "" });
+    });
+    return [...byId.values()];
+  }, [warehouses, stock]);
   const visibleWarehouses = warehouseFilter === "all"
-    ? warehouses
-    : warehouses.filter((warehouse) => warehouse.id === warehouseFilter);
-  const rows = useMemo(() => products
-    .filter((product) => `${product.name} ${product.category}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .flatMap((product) => product.variations.length
-      ? product.variations.map((variation) => ({ product, variation: variation.preset, unit: variation.unit }))
-      : [{ product, variation: "—", unit: "—" }]), [products, query]);
+    ? allWarehouses
+    : allWarehouses.filter((warehouse) => warehouse.id === warehouseFilter);
+  const rows = useMemo(() => {
+    const byKey = new Map<string, { product: { id: string; name: string; category: string }; variation: string; unit: string }>();
+    products.forEach((product) => {
+      const variations = product.variations.length ? product.variations : [{ id: "", preset: "—", unit: "—", price: "" }];
+      variations.forEach((variation) => byKey.set(`${product.id}|${variation.preset}|${variation.unit}`, {
+        product: { id: product.id, name: product.name, category: product.category },
+        variation: variation.preset,
+        unit: variation.unit,
+      }));
+    });
+    stock.forEach((entry) => byKey.set(`${entry.productId}|${entry.variation}|${entry.unit}`, {
+      product: { id: entry.productId, name: entry.productName, category: entry.category },
+      variation: entry.variation,
+      unit: entry.unit,
+    }));
+    return [...byKey.values()].filter((row) => `${row.product.name} ${row.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
+  }, [products, stock, query]);
 
   const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
     stock.find((entry) => entry.productId === productId && entry.variation === variation && entry.unit === unit && entry.warehouseId === warehouseId)?.quantity || 0;
@@ -78,7 +100,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
         </label>
       </div>
 
-      {warehouses.length && rows.length ? (
+      {allWarehouses.length && rows.length ? (
         <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
@@ -116,7 +138,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
       ) : (
         <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400">
           <Activity className="mx-auto mb-3 h-8 w-8 text-cyan-300" />
-          <p className="font-medium text-slate-200">{warehouses.length ? "No matching products" : "Add a warehouse to view stock by location"}</p>
+          <p className="font-medium text-slate-200">{allWarehouses.length ? "No matching products" : "Add a warehouse to view stock by location"}</p>
           <p className="mt-1 text-sm">Approve a purchase to add its item quantities to Live Stock.</p>
         </div>
       )}
