@@ -64,9 +64,10 @@ const dateInputClass =
 const hoverCursor = { fill: "rgba(34, 211, 238, 0.08)" };
 
 const tooltipStyle = {
-  backgroundColor: "#0f172a",
-  border: "1px solid #334155",
+  backgroundColor: "rgba(30, 58, 138, 0.96)",
+  border: "1px solid #38bdf8",
   borderRadius: 8,
+  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
   color: "#fff",
   fontSize: 12,
 };
