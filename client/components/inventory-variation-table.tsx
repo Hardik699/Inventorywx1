@@ -1,13 +1,18 @@
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
-import { formatDate, latestMovement, type VariationWarehouse } from "@/lib/inventory-variation";
+import { formatDate, type VariationRow, type VariationWarehouse } from "@/lib/inventory-variation";
 
 type Props = {
   warehouses: VariationWarehouse[];
   onSelect: (warehouse: VariationWarehouse) => void;
 };
 
+type VariationLine = { warehouse: VariationWarehouse; variation: VariationRow };
+
 export function VariationTable({ warehouses, onSelect }: Props) {
-  const pager = usePagination(warehouses);
+  const lines: VariationLine[] = warehouses.flatMap((warehouse) =>
+    warehouse.variations.map((variation) => ({ warehouse, variation })),
+  );
+  const pager = usePagination(lines);
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
@@ -22,21 +27,17 @@ export function VariationTable({ warehouses, onSelect }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/80">
-            {!warehouses.length && (
+            {!lines.length && (
               <tr><td colSpan={4} className="px-4 py-10 text-center text-slate-400">No variations to show.</td></tr>
             )}
-            {pager.pageItems.map((warehouse) => (
+            {pager.pageItems.map(({ warehouse, variation }) => (
               <tr
-                key={warehouse.warehouseId}
+                key={`${warehouse.warehouseId}-${variation.productId}-${variation.variationId}`}
                 onClick={() => onSelect(warehouse)}
                 className="cursor-pointer text-slate-200 hover:bg-slate-800/40"
               >
-                <td className="px-4 py-3 font-mono text-cyan-300">
-                  <span className="block max-w-md break-all">
-                    {warehouse.variations.map((row) => row.variationId).join(", ") || "—"}
-                  </span>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-300">{formatDate(latestMovement(warehouse.variations))}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-mono text-cyan-300">{variation.variationId || "—"}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-slate-300">{formatDate(variation.lastMovedAt)}</td>
                 <td className="px-4 py-3 text-slate-300">{warehouse.warehouseName}</td>
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-300">{warehouse.latestClosing?.id || "—"}</td>
               </tr>
