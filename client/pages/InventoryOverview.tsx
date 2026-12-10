@@ -15,7 +15,9 @@ import {
 import {
   Boxes,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   IndianRupee,
   Receipt,
@@ -23,6 +25,7 @@ import {
   Store,
   X,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type PurchaseItem = {
@@ -210,6 +213,12 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
   };
 
   const filtersActive = Boolean(fromDate || toDate || selectedCategories.length);
+  const categoryLabel =
+    selectedCategories.length === 0
+      ? "All categories"
+      : selectedCategories.length <= 2
+        ? selectedCategories.join(", ")
+        : `${selectedCategories.length} selected`;
 
   if (loading) return <p className="text-sm text-slate-400">Loading overview...</p>;
 
@@ -233,6 +242,38 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
             To
             <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className={dateInputClass} aria-label="End date" />
           </label>
+          <div className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            Categories
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className={`${dateInputClass} flex w-56 items-center justify-between text-left`}>
+                  <span className="truncate text-white">{categoryLabel}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-56 border-slate-700 bg-slate-900 p-1 text-white">
+                {allCategories.length ? (
+                  allCategories.map((category) => {
+                    const active = selectedCategories.includes(category);
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleCategory(category)}
+                        className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm normal-case text-slate-200 hover:bg-slate-800"
+                      >
+                        {category}
+                        {active && <Check className="h-4 w-4 text-cyan-300" />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="px-3 py-2 text-xs normal-case text-slate-500">No categories yet</p>
+                )}
+              </PopoverContent>
+            </Popover>
+          </div>
           {filtersActive && (
             <button
               type="button"
@@ -245,34 +286,6 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
             >
               <X className="h-4 w-4" /> Clear filters
             </button>
-          )}
-        </div>
-
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Categories</p>
-          {allCategories.length ? (
-            <div className="flex flex-wrap gap-2">
-              {allCategories.map((category) => {
-                const active = selectedCategories.includes(category);
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => toggleCategory(category)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                        : "border-slate-600 bg-slate-950/60 text-slate-300 hover:border-slate-500 hover:text-white"
-                    }`}
-                  >
-                    {category}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">No categories yet</p>
           )}
         </div>
       </div>
