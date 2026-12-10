@@ -296,11 +296,15 @@ export default function InventoryClosingStockForm({
                     {entries.map((entry) => {
                       const countRow = findCountRow(entry.key);
                       const variationOptions = countRows.filter((row) => row.productId === entry.productId);
+                      const productRow = countRow ?? variationOptions[0];
                       return (
                         <div key={entry.id} className={`${rowGridClass} rounded-lg border border-slate-700 bg-slate-950/30 p-2`}>
                           <Select
                             value={entry.productId}
-                            onValueChange={(value) => updateEntry(entry.id, { productId: value, key: "" })}
+                            onValueChange={(value) => {
+                              const options = countRows.filter((row) => row.productId === value);
+                              updateEntry(entry.id, { productId: value, key: options.length === 1 ? options[0].key : "" });
+                            }}
                           >
                             <SelectTrigger aria-label="Item" className={selectClass}>
                               <SelectValue placeholder="Select item" />
@@ -311,7 +315,7 @@ export default function InventoryClosingStockForm({
                               ))}
                             </SelectContent>
                           </Select>
-                          <Input readOnly value={countRow?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Category" />
+                          <Input readOnly value={productRow?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Category" />
                           <Select
                             value={entry.key}
                             onValueChange={(value) => updateEntry(entry.id, { key: value })}
