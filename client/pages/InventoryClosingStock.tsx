@@ -49,10 +49,6 @@ type Props = {
   onStockChanged: () => void;
 };
 
-function formatQuantity(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
-
 export default function InventoryClosingStock({ products, warehouses, stock, onStockChanged }: Props) {
   const [records, setRecords] = useState<ClosingStockRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,37 +142,31 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
 
       <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
               <tr>
-                <th className="px-4 py-3">Closing ID</th>
-                <th className="px-4 py-3">Date & time</th>
-                <th className="px-4 py-3">Store / Warehouse</th>
-                <th className="px-4 py-3">Recorded by</th>
-                <th className="px-4 py-3 text-right">Items</th>
-                <th className="px-4 py-3 text-right">Total counted</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Transfer ID</th>
+                <th className="px-4 py-3">From</th>
+                <th className="px-4 py-3">To</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/80">
-              {records.map((record) => {
-                const total = record.lines.reduce((sum, line) => sum + line.countedQuantity, 0);
-                return (
-                  <tr key={record.id} className="text-slate-200">
-                    <td className="px-4 py-3 font-mono text-xs text-cyan-300">{record.id}</td>
-                    <td className="px-4 py-3">{new Date(record.recordedAt).toLocaleString("en-IN")}</td>
-                    <td className="px-4 py-3">{record.warehouseName}</td>
-                    <td className="px-4 py-3">{record.recordedBy}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{record.lines.length}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatQuantity(total)}</td>
-                    <td className="px-4 py-3">
-                      <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
-                      {record.status === "Approved" && record.approvedBy && (
-                        <p className="text-xs text-slate-500">by {record.approvedBy}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
+              {records.map((record) => (
+                <tr key={record.id} className="text-slate-200">
+                  <td className="px-4 py-3">{new Date(record.recordedAt).toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-cyan-300">{record.id}</td>
+                  <td className="px-4 py-3">{record.warehouseName}</td>
+                  <td className="px-4 py-3 text-slate-500">—</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div>
+                        <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
+                        {record.status === "Approved" && record.approvedBy && (
+                          <p className="text-xs text-slate-500">by {record.approvedBy}</p>
+                        )}
+                      </div>
                       {record.status !== "Approved" && isAdmin && (
                         <Button
                           type="button"
@@ -188,10 +178,10 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
                           {approvingId === record.id ? "Approving..." : "Approve"}
                         </Button>
                       )}
-                    </td>
-                  </tr>
-                );
-              })}
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
