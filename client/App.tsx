@@ -8,6 +8,7 @@ import NotFound from "./pages/NotFound";
 import Salary from "./pages/Salary";
 import PayslipPage from "./pages/PayslipPage";
 import Dashboard from "./pages/Dashboard";
+import Inventory from "./pages/Inventory";
 import IT from "./pages/IT";
 import ITDashboard from "./pages/ITDashboard";
 import ITPreviewPage from "./pages/ITPreviewPage";
@@ -33,6 +34,7 @@ export default function App() {
       <Route path="/payslip" element={<PayslipPage />} />
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/deshbord" element={<Dashboard />} />
+      <Route path="/inventory" element={<Inventory />} />
       <Route path="/it" element={<IT />} />
       <Route path="/it-dashboard" element={<ITDashboard />} />
       <Route path="/it-deshbord" element={<ITDashboard />} />

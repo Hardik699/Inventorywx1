@@ -1,8 +1,8 @@
 import AppNav from "@/components/Navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Users, Building2, ArrowRight, ServerCog, ArrowLeft, Briefcase } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Users, Building2, ArrowRight, ServerCog, ArrowLeft, Briefcase, Boxes } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -132,6 +132,22 @@ export default function Dashboard() {
               </div>
             </CardContent>
           </Card>
+          <Link to="/inventory" className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+            <Card className="h-full bg-slate-900/50 border-slate-700 backdrop-blur-sm group-hover:bg-slate-800/60 group-hover:border-blue-500/50 transition-all duration-300">
+              <CardContent className="p-4 sm:p-6">
+                <div className="flex items-start sm:items-center justify-between gap-3 mb-3 sm:mb-4">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-500/20 rounded-xl flex items-center justify-center group-hover:bg-blue-500/30 transition-colors duration-300 flex-shrink-0">
+                    <Boxes className="h-5 w-5 sm:h-6 sm:w-6 text-blue-400" />
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-blue-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
+                </div>
+                <h3 className="text-base sm:text-lg font-semibold text-white mb-1 sm:mb-2">Inventory</h3>
+                <p className="text-slate-400 text-xs sm:text-sm group-hover:text-slate-300 transition-colors duration-300">
+                  Inventory management
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
         </section>
       </main>
     </div>
