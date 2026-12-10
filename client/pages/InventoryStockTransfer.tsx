@@ -53,6 +53,30 @@ function formatQuantity(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 
+const rangeCalendarClassNames = {
+  root: "p-3 text-white",
+  months: "flex",
+  month: "space-y-3",
+  month_caption: "flex h-8 items-center justify-center",
+  caption_label: "text-sm font-medium",
+  nav: "absolute inset-x-3 top-3 flex items-center justify-between",
+  button_previous:
+    "inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:bg-slate-800",
+  button_next:
+    "inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:bg-slate-800",
+  month_grid: "w-full border-collapse",
+  weekdays: "flex",
+  weekday: "w-9 text-center text-[0.8rem] font-normal text-slate-400",
+  week: "mt-2 flex w-full",
+  day: "h-9 w-9 p-0 text-center text-sm",
+  day_button: "h-9 w-9 rounded-md font-normal hover:bg-slate-800",
+  selected: "bg-cyan-600 text-white",
+  range_middle: "!bg-cyan-900/60 !text-white",
+  today: "font-semibold text-cyan-300",
+  outside: "text-slate-600",
+  hidden: "invisible",
+};
+
 export default function InventoryStockTransfer({ warehouses, stock, onStockChanged }: Props) {
   const [records, setRecords] = useState<TransferRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -218,11 +242,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                 onSelect={setDateRange}
                 numberOfMonths={1}
                 defaultMonth={dateRange?.from}
-                classNames={{
-                  selected: "bg-cyan-600 text-white hover:bg-cyan-500",
-                  range_middle: "!bg-cyan-900/60 !text-white",
-                  today: "text-cyan-300 font-semibold",
-                }}
+                classNames={rangeCalendarClassNames}
               />
               <div className="flex justify-between border-t border-slate-700 px-3 py-2">
                 <button type="button" onClick={() => setDateRange(undefined)} className="text-sm text-slate-400 hover:text-white">
