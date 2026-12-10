@@ -138,7 +138,7 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyKey, setBusyKey] = useState("");
-  const isAdmin = localStorage.getItem("userRole") === "admin";
+  const canDecide = ["admin", "it", "hr"].includes(localStorage.getItem("userRole") || "");
 
   const loadApprovals = useCallback(async () => {
     setLoading(true);
@@ -213,7 +213,7 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
             <ApprovalCard
               key={item.key}
               item={item}
-              canDecide={item.kind === "purchase" || isAdmin}
+              canDecide={canDecide}
               busy={busyKey === item.key}
               onDecide={decide}
             />
@@ -277,7 +277,7 @@ function ApprovalCard({ item, canDecide, busy, onDecide }: ApprovalCardProps) {
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Only admins can decide this request</p>
+        <p className="text-xs text-slate-500">Only admin, IT and HR can decide this request</p>
       )}
     </li>
   );

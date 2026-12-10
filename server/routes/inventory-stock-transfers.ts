@@ -174,7 +174,7 @@ const updateTransfer: RequestHandler = async (req, res) => {
 
 const completeTransfer: RequestHandler = async (req, res) => {
   const { inventoryRole } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve stock transfers." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot approve stock transfers." });
   const id = req.params.id;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
   try {
@@ -207,7 +207,7 @@ const completeTransfer: RequestHandler = async (req, res) => {
 
 const rejectTransfer: RequestHandler = async (req, res) => {
   const { inventoryRole, inventoryUsername } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can reject stock transfers." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot reject stock transfers." });
   const id = req.params.id;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
   try {

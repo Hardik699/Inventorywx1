@@ -105,7 +105,7 @@ const deleteClosingStock: RequestHandler = async (req, res) => {
 
 const approveClosingStock: RequestHandler = async (req, res) => {
   const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve closing stock." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot approve closing stock." });
   try {
     const result = await InventoryClosingStock.updateOne(
       { closingId: req.params.id, status: { $ne: "Approved" } },
@@ -120,7 +120,7 @@ const approveClosingStock: RequestHandler = async (req, res) => {
 
 const rejectClosingStock: RequestHandler = async (req, res) => {
   const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can reject closing stock." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot reject closing stock." });
   try {
     const result = await InventoryClosingStock.updateOne(
       { closingId: req.params.id, status: "Pending" },
