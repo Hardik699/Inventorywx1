@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -65,13 +65,13 @@ type Purchase = {
   purchasedAt: string;
   items: SavedPurchaseLine[];
   total: number;
-  status: "Pending";
+  status: "Pending" | "Approved";
 };
 
 type PurchaseLog = {
   id: string;
   purchaseId: string;
-  action: "created" | "updated" | "deleted";
+  action: "created" | "updated" | "deleted" | "approved";
   actor: string;
   timestamp: string;
   summary: string[];
@@ -143,6 +143,11 @@ type Props = {
     changes: { product: PurchaseProduct; before: PurchaseProduct | null }[],
     categories: string[],
   ) => void;
+  onApplyStock: (
+    warehouseId: string,
+    items: { productId: string; variation: string; unit: string; quantity: number }[],
+    direction: 1 | -1,
+  ) => void;
 };
 
 export default function InventoryPurchases({
@@ -151,6 +156,7 @@ export default function InventoryPurchases({
   categories,
   units,
   onSaveProducts,
+  onApplyStock,
 }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>(() =>
     readStored<Purchase[]>(purchaseStorageKey, []),
@@ -330,6 +336,10 @@ export default function InventoryPurchases({
       total: items.reduce((sum, item) => sum + item.total, 0),
       status: previousPurchase?.status || "Pending",
     };
+    if (previousPurchase?.status === "Approved") {
+      onApplyStock(previousPurchase.warehouseId, previousPurchase.items, -1);
+      onApplyStock(purchase.warehouseId, items, 1);
+    }
     setPurchases((current) => previousPurchase
       ? current.map((item) => item.id === purchase.id ? purchase : item)
       : [purchase, ...current]);
@@ -363,9 +373,26 @@ export default function InventoryPurchases({
         summary: [`Purchase deleted · Invoice ${purchase.invoice}`],
       }, ...current]);
     }
+    if (purchase?.status === "Approved") {
+      onApplyStock(purchase.warehouseId, purchase.items, -1);
+    }
     setPurchases((current) => current.filter((item) => item.id !== id));
     setSelectedPurchaseId(null);
     setView("list");
+  };
+
+  const approvePurchase = (purchase: Purchase) => {
+    if (purchase.status !== "Pending") return;
+    onApplyStock(purchase.warehouseId, purchase.items, 1);
+    setPurchases((current) => current.map((item) => item.id === purchase.id ? { ...item, status: "Approved" } : item));
+    setPurchaseLogs((current) => [{
+      id: `${Date.now()}-${Math.random()}`,
+      purchaseId: purchase.id,
+      action: "approved",
+      actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
+      timestamp: new Date().toISOString(),
+      summary: [`Purchase approved · item quantities added to ${purchase.warehouseName}`],
+    }, ...current]);
   };
 
   const editPurchase = (purchase: Purchase) => {
@@ -414,7 +441,7 @@ export default function InventoryPurchases({
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Stock in</p>
               <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Purchases</h1>
               <p className="mt-1 text-sm text-slate-400">
-                Purchases are saved as pending for administrator review and do not change stock yet.
+                Pending purchases do not add stock until they are approved.
               </p>
             </div>
             <div className="flex gap-2">
@@ -461,10 +488,11 @@ export default function InventoryPurchases({
                         </td>
                         <td className="whitespace-nowrap px-4 py-4 font-semibold text-white">{formatAmount(purchase.total)}</td>
                         <td className="px-4 py-4">
-                          <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300">{purchase.status}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${purchase.status === "Approved" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>{purchase.status}</span>
                         </td>
                         <td className="px-4 py-4 text-right" onClick={(event) => event.stopPropagation()}>
                           <div className="flex justify-end gap-1">
+                            {purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
                             <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
@@ -510,6 +538,7 @@ export default function InventoryPurchases({
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => setView("logs")} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"><History className="mr-2 h-4 w-4" /> Log</Button>
+              {selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
               <Button type="button" variant="outline" onClick={() => editPurchase(selectedPurchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Pencil className="mr-2 h-4 w-4" /> Edit</Button>
               <Button type="button" variant="outline" onClick={() => deletePurchase(selectedPurchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
             </div>
@@ -519,7 +548,7 @@ export default function InventoryPurchases({
               <h2 className="mb-4 font-semibold text-white">Purchase details</h2>
               <dl className="grid grid-cols-2 gap-4 text-sm">
                 <div><dt className="text-slate-400">Invoice</dt><dd className="mt-1 font-medium text-white">{selectedPurchase.invoice}</dd></div>
-                <div><dt className="text-slate-400">Status</dt><dd className="mt-1 text-amber-300">{selectedPurchase.status}</dd></div>
+                <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
                 <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
@@ -529,7 +558,7 @@ export default function InventoryPurchases({
               <h2 className="mb-4 font-semibold text-white">Order summary</h2>
               <p className="text-sm text-slate-400">{selectedPurchase.items.length} item{selectedPurchase.items.length === 1 ? "" : "s"}</p>
               <p className="mt-2 text-2xl font-bold text-white">{formatAmount(selectedPurchase.total)}</p>
-              <p className="mt-2 text-xs text-slate-400">Purchase is pending administrator review; stock has not changed.</p>
+              <p className="mt-2 text-xs text-slate-400">{selectedPurchase.status === "Pending" ? "Pending approval; stock has not changed." : "Approved; quantities are included in Live Stock."}</p>
             </div>
           </div>
           <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">

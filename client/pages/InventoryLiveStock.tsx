@@ -1,0 +1,125 @@
+import { useMemo, useState } from "react";
+import { Activity, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+type Product = {
+  id: string;
+  name: string;
+  category: string;
+  variations: { id: string; preset: string; unit: string; price: string }[];
+};
+
+type Warehouse = { id: string; name: string; address: string };
+type StockBalance = {
+  productId: string;
+  warehouseId: string;
+  variation: string;
+  unit: string;
+  quantity: number;
+};
+
+type Props = {
+  products: Product[];
+  warehouses: Warehouse[];
+  stock: StockBalance[];
+};
+
+function formatQuantity(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+export default function InventoryLiveStock({ products, warehouses, stock }: Props) {
+  const [query, setQuery] = useState("");
+  const [warehouseFilter, setWarehouseFilter] = useState("all");
+  const visibleWarehouses = warehouseFilter === "all"
+    ? warehouses
+    : warehouses.filter((warehouse) => warehouse.id === warehouseFilter);
+  const rows = useMemo(() => products
+    .filter((product) => `${product.name} ${product.category}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .flatMap((product) => product.variations.length
+      ? product.variations.map((variation) => ({ product, variation: variation.preset, unit: variation.unit }))
+      : [{ product, variation: "—", unit: "—" }]), [products, query]);
+
+  const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
+    stock.find((entry) => entry.productId === productId && entry.variation === variation && entry.unit === unit && entry.warehouseId === warehouseId)?.quantity || 0;
+
+  return (
+    <section>
+      <div className="mb-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory overview</p>
+        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Live Stock</h1>
+        <p className="mt-1 text-sm text-slate-400">See approved stock quantities for every item across your warehouses.</p>
+      </div>
+
+      <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-[minmax(220px,1fr)_minmax(220px,1fr)]">
+        <label className="space-y-2 text-sm font-medium text-slate-300">
+          Warehouse
+          <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>
+            <SelectTrigger aria-label="Filter by warehouse" className="border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger>
+            <SelectContent className="border-slate-700 bg-slate-900 text-white">
+              <SelectItem value="all">All warehouses</SelectItem>
+              {warehouses.map((warehouse) => <SelectItem key={warehouse.id} value={warehouse.id}>{warehouse.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </label>
+        <label className="space-y-2 text-sm font-medium text-slate-300">
+          Search item
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Product or category" className="border-slate-600 bg-slate-950/60 pl-9 text-white placeholder:text-slate-500" aria-label="Search live stock items" />
+          </div>
+        </label>
+      </div>
+
+      {warehouses.length && rows.length ? (
+        <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">No.</th>
+                  <th className="px-4 py-3">Product name</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Variation</th>
+                  {visibleWarehouses.map((warehouse) => <th key={warehouse.id} className="min-w-32 px-4 py-3">{warehouse.name}</th>)}
+                  <th className="px-4 py-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-700/80">
+                {rows.map(({ product, variation, unit }, index) => {
+                  const total = visibleWarehouses.reduce((sum, warehouse) => sum + quantityFor(product.id, variation, unit, warehouse.id), 0);
+                  return (
+                    <tr key={`${product.id}-${variation}-${unit}`} className="text-slate-200">
+                      <td className="px-4 py-3 text-slate-400">{index + 1}</td>
+                      <td className="px-4 py-3 font-medium text-white">{product.name}</td>
+                      <td className="px-4 py-3 text-slate-300">{product.category}</td>
+                      <td className="px-4 py-3 text-slate-300">{variation}{unit !== "—" ? ` · ${unit}` : ""}</td>
+                      {visibleWarehouses.map((warehouse) => {
+                        const quantity = quantityFor(product.id, variation, unit, warehouse.id);
+                        return <td key={warehouse.id} className="px-4 py-3 text-slate-200">{formatQuantity(quantity)}{unit !== "—" ? ` ${unit}` : ""}</td>;
+                      })}
+                      <td className="px-4 py-3 text-right font-semibold text-white">{formatQuantity(total)}{unit !== "—" ? ` ${unit}` : ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400">
+          <Activity className="mx-auto mb-3 h-8 w-8 text-cyan-300" />
+          <p className="font-medium text-slate-200">{warehouses.length ? "No matching products" : "Add a warehouse to view stock by location"}</p>
+          <p className="mt-1 text-sm">Approve a purchase to add its item quantities to Live Stock.</p>
+        </div>
+      )}
+    </section>
+  );
+}

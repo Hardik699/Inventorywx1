@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
+import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,6 +28,7 @@ import {
   Building2,
   MapPin,
   ShoppingCart,
+  Activity,
 } from "lucide-react";
 
 type Variation = {
@@ -49,6 +51,21 @@ type Warehouse = {
   address: string;
 };
 
+type StockBalance = {
+  productId: string;
+  warehouseId: string;
+  variation: string;
+  unit: string;
+  quantity: number;
+};
+
+type StockPurchaseLine = {
+  productId: string;
+  variation: string;
+  unit: string;
+  quantity: number;
+};
+
 type ProductLog = {
   id: string;
   productId: string;
@@ -67,6 +84,7 @@ const categoryStorageKey = "inventory-categories";
 const variationOptionStorageKey = "inventory-variation-options";
 const unitOptionStorageKey = "inventory-unit-options";
 const productLogStorageKey = "inventory-product-logs";
+const stockStorageKey = "inventory-stock-balances";
 const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
 const fieldClass =
@@ -120,6 +138,9 @@ export default function Inventory() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>(() =>
     readStored<Warehouse[]>(warehouseStorageKey, []),
   );
+  const [stockBalances, setStockBalances] = useState<StockBalance[]>(() =>
+    readStored<StockBalance[]>(stockStorageKey, []),
+  );
   const [categories, setCategories] = useState<string[]>(() =>
     readStored<string[]>(categoryStorageKey, []),
   );
@@ -145,6 +166,7 @@ export default function Inventory() {
   );
   const [view, setView] = useState<
     | "products"
+    | "live-stock"
     | "form"
     | "logs"
     | "options"
@@ -183,6 +205,10 @@ export default function Inventory() {
   }, [warehouses]);
 
   useEffect(() => {
+    localStorage.setItem(stockStorageKey, JSON.stringify(stockBalances));
+  }, [stockBalances]);
+
+  useEffect(() => {
     localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
   }, [categories]);
 
@@ -197,6 +223,32 @@ export default function Inventory() {
   useEffect(() => {
     localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
   }, [logs]);
+
+  const applyPurchaseStock = (
+    warehouseId: string,
+    items: StockPurchaseLine[],
+    direction: 1 | -1,
+  ) => {
+    setStockBalances((current) => {
+      const next = [...current];
+      items.forEach((item) => {
+        const index = next.findIndex((balance) =>
+          balance.productId === item.productId &&
+          balance.warehouseId === warehouseId &&
+          balance.variation === item.variation &&
+          balance.unit === item.unit,
+        );
+        const quantity = (index >= 0 ? next[index].quantity : 0) + direction * item.quantity;
+        if (index >= 0) {
+          if (quantity === 0) next.splice(index, 1);
+          else next[index] = { ...next[index], quantity };
+        } else if (quantity > 0) {
+          next.push({ ...item, warehouseId, quantity });
+        }
+      });
+      return next;
+    });
+  };
 
   const resetForm = () => {
     setEditingProductId(null);
@@ -662,6 +714,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("live-stock")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "live-stock"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Activity className="h-4 w-4 shrink-0" />
+              <span>Live Stock</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("purchases")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "purchases"
@@ -707,7 +771,9 @@ export default function Inventory() {
           aria-label="Inventory content"
         >
           <div className="mx-auto w-full max-w-6xl">
-            {view === "products" ? (
+            {view === "live-stock" ? (
+              <InventoryLiveStock products={products} warehouses={warehouses} stock={stockBalances} />
+            ) : view === "products" ? (
               <section>
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
                   <div>
@@ -828,6 +894,7 @@ export default function Inventory() {
                 warehouses={warehouses}
                 categories={categories}
                 units={unitOptions}
+                onApplyStock={applyPurchaseStock}
                 onSaveProducts={(changes, nextCategories) => {
                   setProducts((current) => current
                     .map((product) => changes.find((change) => change.product.id === product.id)?.product || product)
