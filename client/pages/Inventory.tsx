@@ -5,6 +5,7 @@ import InventoryOverview from "@/pages/InventoryOverview";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
+import InventoryWelcomePopup from "@/components/inventory-welcome-popup";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -738,6 +739,7 @@ export default function Inventory() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
+      <InventoryWelcomePopup onNavigate={setView} />
       <AppNav />
       <div className="flex min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)]">
         <aside className="w-36 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm sm:w-60">
