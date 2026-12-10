@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import AppNav from "@/components/Navigation";
+import InventoryPurchases from "@/pages/InventoryPurchases";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,6 +26,7 @@ import {
   Settings2,
   Building2,
   MapPin,
+  ShoppingCart,
 } from "lucide-react";
 
 type Variation = {
@@ -142,7 +144,13 @@ export default function Inventory() {
     readStored<ProductLog[]>(productLogStorageKey, []),
   );
   const [view, setView] = useState<
-    "products" | "form" | "logs" | "options" | "warehouses" | "warehouse-form"
+    | "products"
+    | "form"
+    | "logs"
+    | "options"
+    | "warehouses"
+    | "warehouse-form"
+    | "purchases"
   >("products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -654,6 +662,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("purchases")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "purchases"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ShoppingCart className="h-4 w-4 shrink-0" />
+              <span>Purchases</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("warehouses")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "warehouses" || view === "warehouse-form"
@@ -802,6 +822,12 @@ export default function Inventory() {
                   </div>
                 </div>
               </section>
+            ) : view === "purchases" ? (
+              <InventoryPurchases
+                products={products}
+                warehouses={warehouses}
+                units={unitOptions}
+              />
             ) : view === "warehouses" ? (
               <section>
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
