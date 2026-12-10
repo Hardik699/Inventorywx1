@@ -67,13 +67,16 @@ const dateInputClass =
 const hoverCursor = { fill: "rgba(34, 211, 238, 0.08)" };
 
 const tooltipStyle = {
-  backgroundColor: "rgba(30, 58, 138, 0.96)",
-  border: "1px solid #38bdf8",
+  backgroundColor: "#2563eb",
+  border: "1px solid #67e8f9",
   borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+  boxShadow: "0 8px 24px rgba(37, 99, 235, 0.35)",
   color: "#fff",
   fontSize: 12,
 };
+
+const tooltipItemStyle = { color: "#fff" };
+const tooltipLabelStyle = { color: "#e0f2fe", fontWeight: 600 };
 
 function sumBy<T>(rows: T[], key: (r: T) => string, value: (r: T) => number) {
   const map = new Map<string, number>();
@@ -327,7 +330,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} formatter={(v: number) => money(v)} />
                 <Legend wrapperStyle={{ fontSize: 12, color: "#cbd5e1" }} />
               </PieChart>
             </ResponsiveContainer>
