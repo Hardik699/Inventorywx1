@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
+import InventoryClosingStock from "@/pages/InventoryClosingStock";
+import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
+import InventoryVariationReport from "@/pages/InventoryVariationReport";
+import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
   SelectContent,
@@ -29,6 +34,9 @@ import {
   MapPin,
   ShoppingCart,
   Activity,
+  ClipboardList,
+  ArrowLeftRight,
+  Truck,
 } from "lucide-react";
 
 type Variation = {
@@ -72,13 +80,21 @@ type ProductLog = {
   after: Product | null;
 };
 
-type OptionType = "categories" | "variations" | "units";
+type CatalogData = {
+  products: Product[];
+  warehouses: Warehouse[];
+  categories: string[];
+  vendors: string[];
+  variationOptions: string[];
+  unitOptions: string[];
+};
+
+type OptionType = "categories" | "variations" | "units" | "vendors";
 
 const productStorageKey = "inventory-products";
 const warehouseStorageKey = "inventory-warehouses";
 const categoryStorageKey = "inventory-categories";
-const variationOptionStorageKey = "inventory-variation-options";
-const unitOptionStorageKey = "inventory-unit-options";
+const vendorStorageKey = "inventory-vendors";
 const productLogStorageKey = "inventory-product-logs";
 const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
@@ -127,26 +143,24 @@ function newVariation(
 }
 
 export default function Inventory() {
-  const [products, setProducts] = useState<Product[]>(() =>
-    readStored<Product[]>(productStorageKey, []),
-  );
-  const [warehouses, setWarehouses] = useState<Warehouse[]>(() =>
-    readStored<Warehouse[]>(warehouseStorageKey, []),
-  );
+  const [products, setProducts] = useState<Product[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
-  const [categories, setCategories] = useState<string[]>(() =>
-    readStored<string[]>(categoryStorageKey, []),
-  );
-  const [variationOptions, setVariationOptions] = useState<string[]>(() =>
-    readStored<string[]>(variationOptionStorageKey, defaultVariations),
-  );
-  const [unitOptions, setUnitOptions] = useState<string[]>(() =>
-    readStored<string[]>(unitOptionStorageKey, defaultUnits),
-  );
+  const [categories, setCategories] = useState<string[]>([]);
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+  const visibleProducts = productCategoryFilter === "all"
+    ? products
+    : products.filter((product) => product.category === productCategoryFilter);
+  const productPager = usePagination(visibleProducts);
+  const warehousePager = usePagination(warehouses);
+  const [variationOptions, setVariationOptions] = useState<string[]>(defaultVariations);
+  const [unitOptions, setUnitOptions] = useState<string[]>(defaultUnits);
+  const [vendors, setVendors] = useState<string[]>([]);
   const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
     categories: "",
     variations: "",
     units: "",
+    vendors: "",
   });
   const [optionEditor, setOptionEditor] = useState<{
     type: OptionType;
@@ -154,9 +168,9 @@ export default function Inventory() {
     text: string;
   } | null>(null);
   const [optionError, setOptionError] = useState("");
-  const [logs, setLogs] = useState<ProductLog[]>(() =>
-    readStored<ProductLog[]>(productLogStorageKey, []),
-  );
+  const [logs, setLogs] = useState<ProductLog[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const persistedLogIds = useRef<Set<string>>(new Set());
   const [view, setView] = useState<
     | "products"
     | "live-stock"
@@ -166,6 +180,9 @@ export default function Inventory() {
     | "warehouses"
     | "warehouse-form"
     | "purchases"
+    | "closing-stock"
+    | "stock-transfer"
+    | "variation-report"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -190,34 +207,68 @@ export default function Inventory() {
   );
 
   useEffect(() => {
-    localStorage.setItem(productStorageKey, JSON.stringify(products));
-  }, [products]);
+    let cancelled = false;
+    const loadCatalog = async () => {
+      try {
+        const [catalogResponse, logsResponse] = await Promise.all([
+          inventoryFetch("/api/inventory/catalog"),
+          inventoryFetch("/api/inventory/catalog/logs"),
+        ]);
+        if (redirectIfInventorySessionMissing(catalogResponse) || redirectIfInventorySessionMissing(logsResponse)) return;
+        const catalogResult = await catalogResponse.json();
+        const logsResult = await logsResponse.json();
+        if (!catalogResponse.ok || !catalogResult.success || !logsResponse.ok || !logsResult.success) {
+          throw new Error(catalogResult.error || logsResult.error || "Could not load inventory data.");
+        }
+        if (cancelled) return;
+
+        const saved = catalogResult.data as CatalogData;
+        const savedLogs = logsResult.data as ProductLog[];
+        const isEmpty = !saved.products.length && !saved.warehouses.length && !saved.categories.length && !savedLogs.length;
+        persistedLogIds.current = new Set(savedLogs.map((log) => log.id));
+        setProducts(isEmpty ? readStored<Product[]>(productStorageKey, []) : saved.products);
+        setWarehouses(isEmpty ? readStored<Warehouse[]>(warehouseStorageKey, []) : saved.warehouses);
+        setCategories(isEmpty ? readStored<string[]>(categoryStorageKey, []) : saved.categories);
+        setVariationOptions(saved.variationOptions);
+        setUnitOptions(saved.unitOptions);
+        setVendors(saved.vendors.length ? saved.vendors : readStored<string[]>(vendorStorageKey, []));
+        setLogs(isEmpty ? readStored<ProductLog[]>(productLogStorageKey, []) : savedLogs);
+        setCatalogLoaded(true);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    void loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem(warehouseStorageKey, JSON.stringify(warehouses));
-  }, [warehouses]);
+    if (!catalogLoaded) return;
+    void inventoryFetch("/api/inventory/catalog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ products, warehouses, categories, vendors, variationOptions, unitOptions }),
+    }).then(redirectIfInventorySessionMissing);
+  }, [catalogLoaded, products, warehouses, categories, vendors, variationOptions, unitOptions]);
 
   useEffect(() => {
-    localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
-  }, [categories]);
-
-  useEffect(() => {
-    localStorage.setItem(variationOptionStorageKey, JSON.stringify(variationOptions));
-  }, [variationOptions]);
-
-  useEffect(() => {
-    localStorage.setItem(unitOptionStorageKey, JSON.stringify(unitOptions));
-  }, [unitOptions]);
-
-  useEffect(() => {
-    localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
-  }, [logs]);
+    if (!catalogLoaded) return;
+    const unsaved = logs.filter((log) => !persistedLogIds.current.has(log.id));
+    if (!unsaved.length) return;
+    unsaved.forEach((log) => persistedLogIds.current.add(log.id));
+    void inventoryFetch("/api/inventory/catalog/logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ logs: unsaved }),
+    });
+  }, [catalogLoaded, logs]);
 
   const refreshStock = async () => {
     try {
-      const response = await fetch("/api/inventory/purchases/stock", {
-        headers: { Authorization: `Bearer ${localStorage.getItem("authToken") || ""}` },
-      });
+      const response = await inventoryFetch("/api/inventory/purchases/stock");
+      if (redirectIfInventorySessionMissing(response)) return;
       const result = await response.json();
       if (response.ok && result.success) setStockBalances(result.data);
     } catch {
@@ -389,12 +440,15 @@ export default function Inventory() {
       ? categories
       : type === "variations"
         ? variationOptions
-        : unitOptions;
+        : type === "units"
+          ? unitOptions
+          : vendors;
 
   const setOptionValues = (type: OptionType, values: string[]) => {
     if (type === "categories") setCategories(values);
     else if (type === "variations") setVariationOptions(values);
-    else setUnitOptions(values);
+    else if (type === "units") setUnitOptions(values);
+    else setVendors(values);
   };
 
   const addManagedOption = (type: OptionType) => {
@@ -520,7 +574,7 @@ export default function Inventory() {
   };
 
   const deleteManagedOption = (type: OptionType, value: string) => {
-    const isInUse = products.some((product) =>
+    const isInUse = type !== "vendors" && products.some((product) =>
       type === "categories"
         ? product.category === value
         : product.variations.some((variation) =>
@@ -620,6 +674,7 @@ export default function Inventory() {
     { type: "categories" as const, title: "Categories", description: "Group products by type", icon: Tags },
     { type: "variations" as const, title: "Variations", description: "Manage product sizes and styles", icon: Ruler },
     { type: "units" as const, title: "Units", description: "Set units used for stock counts", icon: Scale },
+    { type: "vendors" as const, title: "Vendors", description: "Suppliers for purchase entries", icon: Truck },
   ];
 
   const getLogChanges = (log: ProductLog) => {
@@ -679,20 +734,8 @@ export default function Inventory() {
           <nav aria-label="Inventory navigation" className="p-2 sm:p-3">
             <button
               type="button"
-              onClick={() => setView("products")}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "products"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Boxes className="h-4 w-4 shrink-0" />
-              <span>Product Master</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setView("live-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "live-stock"
                   ? "bg-blue-500/20 text-cyan-300"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
@@ -715,6 +758,54 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("stock-transfer")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "stock-transfer"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ArrowLeftRight className="h-4 w-4 shrink-0" />
+              <span>Stock Transfer</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("closing-stock")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "closing-stock"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ClipboardList className="h-4 w-4 shrink-0" />
+              <span>Closing Stock</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("variation-report")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "variation-report"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Scale className="h-4 w-4 shrink-0" />
+              <span>Variation Report</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("products")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "products"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Boxes className="h-4 w-4 shrink-0" />
+              <span>Product Master</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("warehouses")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "warehouses" || view === "warehouse-form"
@@ -723,7 +814,7 @@ export default function Inventory() {
               }`}
             >
               <Building2 className="h-4 w-4 shrink-0" />
-              <span>Warehouses</span>
+              <span>Warehouse Master</span>
             </button>
             <button
               type="button"
@@ -748,7 +839,13 @@ export default function Inventory() {
           aria-label="Inventory content"
         >
           <div className="mx-auto w-full max-w-6xl">
-            {view === "live-stock" ? (
+            {view === "closing-stock" ? (
+              <InventoryClosingStock products={products} warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
+            ) : view === "variation-report" ? (
+              <InventoryVariationReport />
+            ) : view === "stock-transfer" ? (
+              <InventoryStockTransfer warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
+            ) : view === "live-stock" ? (
               <InventoryLiveStock products={products} warehouses={warehouses} stock={stockBalances} />
             ) : view === "products" ? (
               <section>
@@ -782,6 +879,16 @@ export default function Inventory() {
                   </div>
                 </div>
 
+                <div className="mb-4 max-w-xs">
+                  <Select value={productCategoryFilter} onValueChange={setProductCategoryFilter}>
+                    <SelectTrigger aria-label="Filter products by category" className="border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger>
+                    <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                      <SelectItem value="all">All categories</SelectItem>
+                      {categories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[620px] text-left text-sm">
@@ -794,7 +901,7 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-700/80">
-                        {products.map((product) => (
+                        {productPager.pageItems.map((product) => (
                           <tr key={product.id} className="text-slate-200">
                             <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">
                               {product.id}
@@ -844,7 +951,7 @@ export default function Inventory() {
                             </td>
                           </tr>
                         ))}
-                        {products.length === 0 && (
+                        {visibleProducts.length === 0 && (
                           <tr>
                             <td
                               colSpan={4}
@@ -852,10 +959,10 @@ export default function Inventory() {
                             >
                               <PackagePlus className="mx-auto mb-3 h-8 w-8 text-slate-500" />
                               <p className="font-medium text-slate-300">
-                                No products yet
+                                {products.length ? "No products in this category" : "No products yet"}
                               </p>
                               <p className="mt-1 text-sm">
-                                Add your first product to get started.
+                                {products.length ? "Choose another category to see its products." : "Add your first product to get started."}
                               </p>
                             </td>
                           </tr>
@@ -863,6 +970,7 @@ export default function Inventory() {
                       </tbody>
                     </table>
                   </div>
+                  <TablePagination pager={productPager} />
                 </div>
               </section>
             ) : view === "purchases" ? (
@@ -896,7 +1004,7 @@ export default function Inventory() {
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory locations</p>
-                    <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Warehouses</h1>
+                    <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Warehouse Master</h1>
                     <p className="mt-1 text-sm text-slate-400">Manage the locations where your inventory is held.</p>
                   </div>
                   <Button
@@ -919,7 +1027,7 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-700/80">
-                        {warehouses.map((warehouse) => (
+                        {warehousePager.pageItems.map((warehouse) => (
                           <tr key={warehouse.id} className="text-slate-200">
                             <td className="px-5 py-4 font-medium text-white">{warehouse.name}</td>
                             <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">{warehouse.id}</td>
@@ -962,6 +1070,7 @@ export default function Inventory() {
                       </tbody>
                     </table>
                   </div>
+                  <TablePagination pager={warehousePager} />
                 </div>
               </section>
             ) : view === "warehouse-form" ? (
@@ -1058,7 +1167,7 @@ export default function Inventory() {
                     {optionError}
                   </p>
                 )}
-                <div className="grid gap-4 lg:grid-cols-3">
+                <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
                   {optionSections.map((section) => {
                     const Icon = section.icon;
                     const values = getOptionValues(section.type);
@@ -1091,7 +1200,7 @@ export default function Inventory() {
                                 addManagedOption(section.type);
                               }
                             }}
-                            placeholder={`Add ${section.type === "categories" ? "category" : section.type === "variations" ? "variation" : "unit"}`}
+                            placeholder={`Add ${section.type === "categories" ? "category" : section.type === "variations" ? "variation" : section.type === "units" ? "unit" : "vendor"}`}
                             className="h-9 border-slate-600 bg-slate-950/60 text-sm text-white placeholder:text-slate-500"
                             aria-label={`Add ${section.title.toLowerCase()}`}
                           />
@@ -1133,19 +1242,21 @@ export default function Inventory() {
                               ) : (
                                 <>
                                   <span className="min-w-0 flex-1 break-words text-sm text-slate-200">{value}</span>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    onClick={() => {
-                                      setOptionError("");
-                                      setOptionEditor({ type: section.type, value, text: value });
-                                    }}
-                                    className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white"
-                                    aria-label={`Edit ${value}`}
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Button>
+                                  {section.type !== "vendors" && (
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setOptionError("");
+                                        setOptionEditor({ type: section.type, value, text: value });
+                                      }}
+                                      className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white"
+                                      aria-label={`Edit ${value}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                  )}
                                   <Button
                                     type="button"
                                     size="icon"

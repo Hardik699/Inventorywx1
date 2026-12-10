@@ -20,6 +20,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import AppNav from "@/components/Navigation";
+import { inventoryTokenKey } from "@/lib/inventory-session";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -56,6 +57,7 @@ export default function Login() {
         localStorage.setItem("isAuthenticated", "true");
         localStorage.setItem("userRole", result.data.role);
         localStorage.setItem("currentUser", result.data.username);
+        localStorage.setItem(inventoryTokenKey, result.data.token);
 
         // Show success dialog
         setSuccessDialog(true);

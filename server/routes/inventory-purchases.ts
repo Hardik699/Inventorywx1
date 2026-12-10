@@ -2,6 +2,7 @@ import { Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
 import { InventoryPurchase } from "../models/InventoryPurchase";
 import { InventoryCounter } from "../models/InventoryCounter";
+import { computeStockBalances } from "../lib/inventory-stock";
 import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 
 const currentActor = (req: Request) => (req as InventoryAuthenticatedRequest).inventoryUsername || "Unknown user";
@@ -71,34 +72,7 @@ const pendingCount: RequestHandler = async (_req, res) => {
 
 const stock: RequestHandler = async (_req, res) => {
   try {
-    const balances = await InventoryPurchase.aggregate([
-      { $match: { status: "Approved" } },
-      { $unwind: "$items" },
-      { $group: {
-        _id: {
-          productId: "$items.productId",
-          productName: "$items.productName",
-          category: "$items.category",
-          warehouseId: "$warehouseId",
-          warehouseName: "$warehouseName",
-          variation: "$items.variation",
-          unit: "$items.unit",
-        },
-        quantity: { $sum: "$items.quantity" },
-      } },
-      { $project: {
-        _id: 0,
-        productId: "$_id.productId",
-        productName: "$_id.productName",
-        category: "$_id.category",
-        warehouseId: "$_id.warehouseId",
-        warehouseName: "$_id.warehouseName",
-        variation: "$_id.variation",
-        unit: "$_id.unit",
-        quantity: 1,
-      } },
-    ]);
-    res.json({ success: true, data: balances });
+    res.json({ success: true, data: await computeStockBalances() });
   } catch {
     res.status(500).json({ success: false, error: "Could not load live stock." });
   }

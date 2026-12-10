@@ -9,8 +9,11 @@ export type InventoryAuthenticatedRequest = Request & {
   inventoryRole?: "admin" | "it" | "hr";
 };
 
-export const getInventorySessionToken = (req: Request) =>
-  req.headers.cookie?.split(";").map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith("inventory_session="))?.slice("inventory_session=".length);
+export const getInventorySessionToken = (req: Request) => {
+  const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (bearer) return bearer;
+  return req.headers.cookie?.split(";").map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith("inventory_session="))?.slice("inventory_session=".length);
+};
 
 export const requireInventorySession: RequestHandler = async (req, res, next) => {
   const token = getInventorySessionToken(req);

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
   SelectContent,
@@ -120,7 +122,7 @@ function createLine(): PurchaseLine {
 }
 
 async function inventoryRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/inventory/purchases${path}`, {
+  const response = await inventoryFetch(`/api/inventory/purchases${path}`, {
     ...init,
     credentials: "same-origin",
     headers: {
@@ -128,6 +130,7 @@ async function inventoryRequest<T>(path: string, init: RequestInit = {}): Promis
       ...init.headers,
     },
   });
+  if (redirectIfInventorySessionMissing(response)) throw new Error("Sign in again to continue.");
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.error || "Purchase request failed.");
   return result.data as T;
@@ -167,9 +170,8 @@ export default function InventoryPurchases({
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState(true);
   const [savingPurchase, setSavingPurchase] = useState(false);
-  const [vendors, setVendors] = useState<string[]>(() =>
-    readStored<string[]>(vendorStorageKey, []),
-  );
+  const [vendors, setVendors] = useState<string[]>([]);
+  const [vendorsLoaded, setVendorsLoaded] = useState(false);
   const [view, setView] = useState<"list" | "form" | "detail" | "logs">("list");
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
@@ -183,8 +185,36 @@ export default function InventoryPurchases({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(vendorStorageKey, JSON.stringify(vendors));
-  }, [vendors]);
+    let cancelled = false;
+    const loadVendors = async () => {
+      try {
+        const response = await inventoryFetch("/api/inventory/catalog");
+        if (redirectIfInventorySessionMissing(response)) return;
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || "Could not load vendors.");
+        if (cancelled) return;
+        const legacyVendors = readStored<string[]>(vendorStorageKey, []);
+        const saved: string[] = result.data.vendors;
+        setVendors(saved.length ? saved : legacyVendors);
+        setVendorsLoaded(true);
+      } catch (requestError) {
+        console.error(requestError);
+      }
+    };
+    void loadVendors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!vendorsLoaded) return;
+    void inventoryFetch("/api/inventory/catalog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vendors }),
+    }).then(redirectIfInventorySessionMissing);
+  }, [vendorsLoaded, vendors]);
 
   const loadPurchases = async () => {
     setLoadingPurchases(true);
@@ -429,6 +459,7 @@ export default function InventoryPurchases({
   };
 
   const addFirstLine = () => setLines((current) => [...current, createLine()]);
+  const purchasePager = usePagination(purchases);
   const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
   const selectedPurchaseLogs = selectedPurchaseId
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
@@ -477,7 +508,7 @@ export default function InventoryPurchases({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
-                    {purchases.map((purchase) => (
+                    {purchasePager.pageItems.map((purchase) => (
                       <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
                         <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
                         <td className="px-4 py-4 font-medium text-white">
@@ -516,6 +547,7 @@ export default function InventoryPurchases({
                   </tbody>
                 </table>
               </div>
+              <TablePagination pager={purchasePager} />
             </div>
           ) : (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400 sm:py-16">
