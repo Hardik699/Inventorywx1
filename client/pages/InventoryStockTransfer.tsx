@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, MapPin, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
@@ -24,6 +24,7 @@ type TransferRecord = {
   toWarehouseId: string;
   toWarehouseName: string;
   transferredAt: string;
+  status: "Pending" | "Completed";
   totalQuantity: number;
   totalWeightKg: number;
 };
@@ -94,7 +95,11 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const transferPager = usePagination(visibleRecords);
 
   async function handleDelete(record: TransferRecord) {
-    if (!window.confirm(`Delete transfer ${record.challanNumber}? Its stock will return to the source location.`)) return;
+    const message =
+      record.status === "Completed"
+        ? `Delete transfer ${record.challanNumber}? Its stock will return to the source location.`
+        : `Delete transfer ${record.challanNumber}?`;
+    if (!window.confirm(message)) return;
     setActionError("");
     try {
       const response = await inventoryFetch(`/api/inventory/stock-transfers/${record.id}`, { method: "DELETE" });
@@ -102,6 +107,23 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) {
         setActionError(data?.error || "Could not delete stock transfer.");
+        return;
+      }
+      await loadRecords();
+      onStockChanged();
+    } catch {
+      setActionError("Could not reach the server. Try again.");
+    }
+  }
+
+  async function handleComplete(record: TransferRecord) {
+    setActionError("");
+    try {
+      const response = await inventoryFetch(`/api/inventory/stock-transfers/${record.id}/complete`, { method: "PATCH" });
+      if (redirectIfInventorySessionMissing(response)) return;
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        setActionError(data?.error || "Could not complete stock transfer.");
         return;
       }
       await loadRecords();
@@ -178,6 +200,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                 <th className="px-4 py-3">To</th>
                 <th className="px-4 py-3 text-right">Total qty</th>
                 <th className="px-4 py-3 text-right">Total weight</th>
+                <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -196,15 +219,37 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums text-cyan-300">{formatQuantity(record.totalQuantity)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{record.totalWeightKg.toFixed(3)} kg</td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(record)}
-                      aria-label={`Delete transfer ${record.challanNumber}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-red-500/60 hover:text-red-300"
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                        record.status === "Completed" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"
+                      }`}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      {record.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-2">
+                      {record.status === "Pending" && (
+                        <button
+                          type="button"
+                          onClick={() => handleComplete(record)}
+                          aria-label={`Complete transfer ${record.challanNumber}`}
+                          title="Mark completed"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-300"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(record)}
+                        aria-label={`Delete transfer ${record.challanNumber}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-red-500/60 hover:text-red-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

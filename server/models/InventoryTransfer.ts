@@ -27,6 +27,7 @@ const inventoryTransferSchema = new mongoose.Schema(
     toWarehouseName: { type: String, required: true },
     transferredAt: { type: String, required: true, index: true },
     recordedBy: { type: String, default: "" },
+    status: { type: String, enum: ["Pending", "Completed"], default: "Pending", index: true },
     totalQuantity: { type: Number, default: 0 },
     totalWeightKg: { type: Number, default: 0 },
     lines: { type: [transferLineSchema], default: [] },

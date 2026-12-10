@@ -45,6 +45,7 @@ const listTransfers: RequestHandler = async (_req, res) => {
         toWarehouseName: record.toWarehouseName,
         transferredAt: record.transferredAt,
         recordedBy: record.recordedBy,
+        status: record.status ?? "Completed",
         totalQuantity: record.totalQuantity,
         totalWeightKg: record.totalWeightKg,
         lines: record.lines,
@@ -112,6 +113,37 @@ const createTransfer: RequestHandler = async (req, res) => {
   }
 };
 
+const completeTransfer: RequestHandler = async (req, res) => {
+  const id = req.params.id;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
+  try {
+    const transfer = await InventoryTransfer.findById(id);
+    if (!transfer) return res.status(404).json({ success: false, error: "Transfer not found." });
+    if (transfer.status !== "Pending") {
+      return res.status(400).json({ success: false, error: "Only pending transfers can be completed." });
+    }
+
+    const balances = new Map((await computeStockBalances()).map((balance) => [balanceKey(balance), balance.quantity]));
+    const shortLine = transfer.lines.find(
+      (line) =>
+        line.totalQuantity >
+        (balances.get(balanceKey({ productId: line.productId, warehouseId: transfer.fromWarehouseId, variation: line.variation, unit: line.unit })) ?? 0),
+    );
+    if (shortLine) {
+      return res.status(400).json({
+        success: false,
+        error: `${shortLine.productName} ${shortLine.variation} no longer has enough stock to complete this transfer.`,
+      });
+    }
+
+    transfer.status = "Completed";
+    await transfer.save();
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not complete stock transfer." });
+  }
+};
+
 const deleteTransfer: RequestHandler = async (req, res) => {
   const id = req.params.id;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
@@ -126,6 +158,7 @@ const deleteTransfer: RequestHandler = async (req, res) => {
 
 router.get("/", listTransfers);
 router.post("/", createTransfer);
+router.patch("/:id/complete", completeTransfer);
 router.delete("/:id", deleteTransfer);
 
 export { router as inventoryStockTransferRouter };
