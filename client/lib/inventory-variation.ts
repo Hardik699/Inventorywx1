@@ -42,3 +42,15 @@ export type VariationWarehouse = {
 export const formatQuantity = (value: number) => Number(value.toFixed(3)).toLocaleString("en-IN");
 
 export const formatDate = (value: string | null) => (value ? new Date(value).toLocaleString("en-IN") : "—");
+
+export const latestMovement = (variations: VariationRow[]) =>
+  variations.reduce<string | null>(
+    (latest, row) =>
+      row.lastMovedAt && (!latest || Date.parse(row.lastMovedAt) > Date.parse(latest)) ? row.lastMovedAt : latest,
+    null,
+  );
+
+export const findClosingLine = (warehouse: VariationWarehouse, row: VariationRow) =>
+  warehouse.latestClosing?.lines.find(
+    (line) => line.productName === row.productName && line.variation === row.variation && line.unit === row.unit,
+  ) ?? null;

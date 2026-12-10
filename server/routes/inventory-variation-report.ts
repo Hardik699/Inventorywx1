@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { Router, type RequestHandler } from "express";
 import { InventoryCatalog } from "../models/InventoryCatalog";
 import { InventoryClosingStock } from "../models/InventoryClosingStock";
@@ -31,6 +32,13 @@ type VariationRow = Identity & {
 
 const latestDate = (current: string | null, candidate: string) =>
   current && Date.parse(current) >= Date.parse(candidate) ? current : candidate;
+
+const autoVariationId = (identity: Identity) =>
+  `VAR-${createHash("sha256")
+    .update([identity.productId, identity.variation, identity.unit].join("|"))
+    .digest("hex")
+    .slice(0, 8)
+    .toUpperCase()}`;
 
 const getVariationReport: RequestHandler = async (_req, res) => {
   try {
@@ -80,7 +88,7 @@ const getVariationReport: RequestHandler = async (_req, res) => {
             transferOut: 0,
             expected: 0,
             live: 0,
-            variationId: meta?.id ?? "",
+            variationId: meta?.id || autoVariationId(line),
             price: meta?.price ?? "",
             lastMovedAt: null,
           };

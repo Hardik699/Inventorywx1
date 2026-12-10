@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Scale } from "lucide-react";
 import { VariationDetail } from "@/components/inventory-variation-detail";
-import { flattenVariations, VariationTable, type VariationListItem } from "@/components/inventory-variation-table";
+import { VariationTable } from "@/components/inventory-variation-table";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import type { VariationWarehouse } from "@/lib/inventory-variation";
 
@@ -13,7 +13,7 @@ export default function InventoryVariationReport() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -38,17 +38,14 @@ export default function InventoryVariationReport() {
     loadReport();
   }, [loadReport]);
 
-  const items = useMemo(
-    () =>
-      flattenVariations(
-        warehouseFilter ? warehouses.filter((warehouse) => warehouse.warehouseId === warehouseFilter) : warehouses,
-      ),
+  const visibleWarehouses = useMemo(
+    () => (warehouseFilter ? warehouses.filter((warehouse) => warehouse.warehouseId === warehouseFilter) : warehouses),
     [warehouses, warehouseFilter],
   );
-  const selectedItem = selectedKey ? items.find((item) => item.key === selectedKey) ?? null : null;
+  const selectedWarehouse = warehouses.find((warehouse) => warehouse.warehouseId === selectedWarehouseId) ?? null;
 
-  if (selectedItem) {
-    return <VariationDetail item={selectedItem} onBack={() => setSelectedKey(null)} />;
+  if (selectedWarehouse) {
+    return <VariationDetail warehouse={selectedWarehouse} onBack={() => setSelectedWarehouseId(null)} />;
   }
 
   return (
@@ -78,7 +75,7 @@ export default function InventoryVariationReport() {
               ))}
             </select>
           </label>
-          <VariationTable items={items} onSelect={(item: VariationListItem) => setSelectedKey(item.key)} />
+          <VariationTable warehouses={visibleWarehouses} onSelect={(warehouse) => setSelectedWarehouseId(warehouse.warehouseId)} />
         </div>
       )}
 

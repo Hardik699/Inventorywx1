@@ -1,40 +1,13 @@
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
-import { formatDate, type VariationClosingLine, type VariationRow, type VariationWarehouse } from "@/lib/inventory-variation";
-
-export type VariationListItem = {
-  key: string;
-  row: VariationRow;
-  warehouseName: string;
-  closingId: string;
-  closingLine: VariationClosingLine | null;
-  latestClosing: VariationWarehouse["latestClosing"];
-  baseline: VariationWarehouse["baseline"];
-};
-
-export function flattenVariations(warehouses: VariationWarehouse[]): VariationListItem[] {
-  return warehouses.flatMap((warehouse) =>
-    warehouse.variations.map((row) => ({
-      key: `${warehouse.warehouseId}|${row.productId}|${row.variation}|${row.unit}`,
-      row,
-      warehouseName: warehouse.warehouseName,
-      closingId: warehouse.latestClosing?.id ?? "",
-      closingLine:
-        warehouse.latestClosing?.lines.find(
-          (line) => line.productName === row.productName && line.variation === row.variation && line.unit === row.unit,
-        ) ?? null,
-      latestClosing: warehouse.latestClosing,
-      baseline: warehouse.baseline,
-    })),
-  );
-}
+import { formatDate, latestMovement, type VariationWarehouse } from "@/lib/inventory-variation";
 
 type Props = {
-  items: VariationListItem[];
-  onSelect: (item: VariationListItem) => void;
+  warehouses: VariationWarehouse[];
+  onSelect: (warehouse: VariationWarehouse) => void;
 };
 
-export function VariationTable({ items, onSelect }: Props) {
-  const pager = usePagination(items);
+export function VariationTable({ warehouses, onSelect }: Props) {
+  const pager = usePagination(warehouses);
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
@@ -49,19 +22,23 @@ export function VariationTable({ items, onSelect }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/80">
-            {!items.length && (
+            {!warehouses.length && (
               <tr><td colSpan={4} className="px-4 py-10 text-center text-slate-400">No variations to show.</td></tr>
             )}
-            {pager.pageItems.map((item) => (
+            {pager.pageItems.map((warehouse) => (
               <tr
-                key={item.key}
-                onClick={() => onSelect(item)}
+                key={warehouse.warehouseId}
+                onClick={() => onSelect(warehouse)}
                 className="cursor-pointer text-slate-200 hover:bg-slate-800/40"
               >
-                <td className="whitespace-nowrap px-4 py-3 font-mono text-cyan-300">{item.row.variationId || "—"}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-300">{formatDate(item.row.lastMovedAt)}</td>
-                <td className="px-4 py-3 text-slate-300">{item.warehouseName}</td>
-                <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-300">{item.closingId || "—"}</td>
+                <td className="px-4 py-3 font-mono text-cyan-300">
+                  <span className="block max-w-md break-all">
+                    {warehouse.variations.map((row) => row.variationId).join(", ") || "—"}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-slate-300">{formatDate(latestMovement(warehouse.variations))}</td>
+                <td className="px-4 py-3 text-slate-300">{warehouse.warehouseName}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-300">{warehouse.latestClosing?.id || "—"}</td>
               </tr>
             ))}
           </tbody>
