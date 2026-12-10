@@ -732,20 +732,8 @@ export default function Inventory() {
           <nav aria-label="Inventory navigation" className="p-2 sm:p-3">
             <button
               type="button"
-              onClick={() => setView("products")}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "products"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Boxes className="h-4 w-4 shrink-0" />
-              <span>Product Master</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setView("live-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "live-stock"
                   ? "bg-blue-500/20 text-cyan-300"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
@@ -768,6 +756,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("stock-transfer")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "stock-transfer"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ArrowLeftRight className="h-4 w-4 shrink-0" />
+              <span>Stock Transfer</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("closing-stock")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "closing-stock"
@@ -780,15 +780,15 @@ export default function Inventory() {
             </button>
             <button
               type="button"
-              onClick={() => setView("stock-transfer")}
+              onClick={() => setView("products")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "stock-transfer"
+                view === "products"
                   ? "bg-blue-500/20 text-cyan-300"
                   : "text-slate-300 hover:bg-slate-800 hover:text-white"
               }`}
             >
-              <ArrowLeftRight className="h-4 w-4 shrink-0" />
-              <span>Stock Transfer</span>
+              <Boxes className="h-4 w-4 shrink-0" />
+              <span>Product Master</span>
             </button>
             <button
               type="button"
