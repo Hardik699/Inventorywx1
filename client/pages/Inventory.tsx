@@ -6,6 +6,7 @@ import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
 import InventoryWelcomePopup from "@/components/inventory-welcome-popup";
+import InventorySidebarNav from "@/components/inventory-sidebar-nav";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -33,16 +34,9 @@ import {
   Tags,
   Scale,
   Ruler,
-  Settings2,
   Building2,
   MapPin,
-  ShoppingCart,
-  Activity,
-  ClipboardList,
-  ArrowLeftRight,
   Truck,
-  LayoutDashboard,
-  Bell,
 } from "lucide-react";
 
 type Variation = {
@@ -749,131 +743,13 @@ export default function Inventory() {
             </div>
             <span className="text-sm font-semibold text-white">Inventory</span>
           </div>
-          <nav aria-label="Inventory navigation" className="p-2 sm:p-3">
-            <button
-              type="button"
-              onClick={() => setView("overview")}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "overview"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <LayoutDashboard className="h-4 w-4 shrink-0" />
-              <span>Overview</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("notifications")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "notifications"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Bell className="h-4 w-4 shrink-0" />
-              <span>Notifications</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("live-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "live-stock"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Activity className="h-4 w-4 shrink-0" />
-              <span>Live Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("purchases")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "purchases"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ShoppingCart className="h-4 w-4 shrink-0" />
-              <span>Purchases</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("stock-transfer")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "stock-transfer"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ArrowLeftRight className="h-4 w-4 shrink-0" />
-              <span>Stock Transfer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("closing-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "closing-stock"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ClipboardList className="h-4 w-4 shrink-0" />
-              <span>Closing Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("variation-report")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "variation-report"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Scale className="h-4 w-4 shrink-0" />
-              <span>Variation Report</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("products")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "products"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Boxes className="h-4 w-4 shrink-0" />
-              <span>Product Master</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("warehouses")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "warehouses" || view === "warehouse-form"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Building2 className="h-4 w-4 shrink-0" />
-              <span>Warehouse Master</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOptionError("");
-                setView("options");
-              }}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "options"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Settings2 className="h-4 w-4 shrink-0" />
-              <span>Manage Options</span>
-            </button>
-          </nav>
+          <InventorySidebarNav
+            activeView={view}
+            onSelect={(next) => {
+              if (next === "options") setOptionError("");
+              setView(next as typeof view);
+            }}
+          />
         </aside>
 
         <main
