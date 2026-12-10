@@ -199,7 +199,6 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                 <th className="px-4 py-3">From</th>
                 <th className="px-4 py-3">To</th>
                 <th className="px-4 py-3 text-right">Total qty</th>
-                <th className="px-4 py-3 text-right">Total weight</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -218,7 +217,6 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                     <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-slate-500" />{record.toWarehouseName}</span>
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums text-cyan-300">{formatQuantity(record.totalQuantity)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{record.totalWeightKg.toFixed(3)} kg</td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2.5 py-1 text-xs font-medium ${
