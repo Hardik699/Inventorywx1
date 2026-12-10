@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, MapPin, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
@@ -90,6 +91,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
       }),
     [records, storeFilter, fromDate, toDate],
   );
+  const transferPager = usePagination(visibleRecords);
 
   async function handleDelete(record: TransferRecord) {
     if (!window.confirm(`Delete transfer ${record.challanNumber}? Its stock will return to the source location.`)) return;
@@ -180,7 +182,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/80">
-              {visibleRecords.map((record) => (
+              {transferPager.pageItems.map((record) => (
                 <tr key={record.id} className="text-slate-200">
                   <td className="px-4 py-3">
                     <p>{new Date(record.transferredAt).toLocaleString("en-IN")}</p>
@@ -209,6 +211,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
             </tbody>
           </table>
         </div>
+        <TablePagination pager={transferPager} />
         {!loading && !visibleRecords.length && (
           <div className="px-4 py-12 text-center text-slate-500">
             <ArrowLeftRight className="mx-auto mb-3 h-8 w-8 text-slate-500" />

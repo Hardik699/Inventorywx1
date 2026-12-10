@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Activity, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
   SelectContent,
@@ -84,6 +85,8 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
       .filter((group) => `${group.product.name} ${group.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
   }, [products, stock, query, categoryFilter]);
 
+  const groupPager = usePagination(groups);
+
   const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
     stock.find((entry) => entry.productId === productId && entry.variation === variation && entry.unit === unit && entry.warehouseId === warehouseId)?.quantity || 0;
 
@@ -140,7 +143,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/80">
-                {groups.map(({ product, variations }, index) => (
+                {groupPager.pageItems.map(({ product, variations }, index) => (
                   <Fragment key={product.id}>
                     {variations.map(({ variation, unit }, variationIndex) => {
                       const total = visibleWarehouses.reduce((sum, warehouse) => sum + quantityFor(product.id, variation, unit, warehouse.id), 0);
@@ -148,7 +151,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
                         <tr key={`${variation}-${unit}`} className="text-slate-200">
                           {variationIndex === 0 && (
                             <>
-                              <td rowSpan={variations.length} className="px-4 py-3 align-top text-slate-400">{index + 1}</td>
+                              <td rowSpan={variations.length} className="px-4 py-3 align-top text-slate-400">{(groupPager.page - 1) * groupPager.pageSize + index + 1}</td>
                               <td rowSpan={variations.length} className="px-4 py-3 align-top font-medium text-white">{product.name}</td>
                               <td rowSpan={variations.length} className="px-4 py-3 align-top text-slate-300">{product.category}</td>
                             </>
@@ -167,6 +170,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
               </tbody>
             </table>
           </div>
+          <TablePagination pager={groupPager} />
         </div>
       ) : (
         <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400">

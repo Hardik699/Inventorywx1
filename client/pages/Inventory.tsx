@@ -7,6 +7,7 @@ import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
   SelectContent,
@@ -147,6 +148,8 @@ export default function Inventory() {
   const visibleProducts = productCategoryFilter === "all"
     ? products
     : products.filter((product) => product.category === productCategoryFilter);
+  const productPager = usePagination(visibleProducts);
+  const warehousePager = usePagination(warehouses);
   const [variationOptions, setVariationOptions] = useState<string[]>(defaultVariations);
   const [unitOptions, setUnitOptions] = useState<string[]>(defaultUnits);
   const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
@@ -873,7 +876,7 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-700/80">
-                        {visibleProducts.map((product) => (
+                        {productPager.pageItems.map((product) => (
                           <tr key={product.id} className="text-slate-200">
                             <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">
                               {product.id}
@@ -942,6 +945,7 @@ export default function Inventory() {
                       </tbody>
                     </table>
                   </div>
+                  <TablePagination pager={productPager} />
                 </div>
               </section>
             ) : view === "purchases" ? (
@@ -998,7 +1002,7 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-700/80">
-                        {warehouses.map((warehouse) => (
+                        {warehousePager.pageItems.map((warehouse) => (
                           <tr key={warehouse.id} className="text-slate-200">
                             <td className="px-5 py-4 font-medium text-white">{warehouse.name}</td>
                             <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">{warehouse.id}</td>
@@ -1041,6 +1045,7 @@ export default function Inventory() {
                       </tbody>
                     </table>
                   </div>
+                  <TablePagination pager={warehousePager} />
                 </div>
               </section>
             ) : view === "warehouse-form" ? (

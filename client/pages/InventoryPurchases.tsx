@@ -3,6 +3,7 @@ import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from
 import { Button } from "@/components/ui/button";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
   SelectContent,
@@ -458,6 +459,7 @@ export default function InventoryPurchases({
   };
 
   const addFirstLine = () => setLines((current) => [...current, createLine()]);
+  const purchasePager = usePagination(purchases);
   const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
   const selectedPurchaseLogs = selectedPurchaseId
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
@@ -506,7 +508,7 @@ export default function InventoryPurchases({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
-                    {purchases.map((purchase) => (
+                    {purchasePager.pageItems.map((purchase) => (
                       <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
                         <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
                         <td className="px-4 py-4 font-medium text-white">
@@ -545,6 +547,7 @@ export default function InventoryPurchases({
                   </tbody>
                 </table>
               </div>
+              <TablePagination pager={purchasePager} />
             </div>
           ) : (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400 sm:py-16">

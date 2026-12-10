@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
@@ -56,6 +57,7 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
   const [adding, setAdding] = useState(false);
   const [approvingId, setApprovingId] = useState("");
   const isAdmin = localStorage.getItem("userRole") === "admin";
+  const recordPager = usePagination(records);
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -153,7 +155,7 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/80">
-              {records.map((record) => (
+              {recordPager.pageItems.map((record) => (
                 <tr key={record.id} className="text-slate-200">
                   <td className="px-4 py-3">{new Date(record.recordedAt).toLocaleString("en-IN")}</td>
                   <td className="px-4 py-3 font-mono text-xs text-cyan-300">{record.id}</td>
@@ -185,6 +187,7 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
             </tbody>
           </table>
         </div>
+        <TablePagination pager={recordPager} />
         {!loading && !records.length && (
           <div className="px-4 py-12 text-center text-slate-500">
             <ClipboardList className="mx-auto mb-3 h-8 w-8 text-slate-500" />
