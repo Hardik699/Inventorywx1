@@ -23,6 +23,8 @@ import {
   Scale,
   Ruler,
   Settings2,
+  Building2,
+  MapPin,
 } from "lucide-react";
 
 type Variation = {
@@ -39,6 +41,12 @@ type Product = {
   variations: Variation[];
 };
 
+type Warehouse = {
+  id: string;
+  name: string;
+  address: string;
+};
+
 type ProductLog = {
   id: string;
   productId: string;
@@ -52,6 +60,7 @@ type ProductLog = {
 type OptionType = "categories" | "variations" | "units";
 
 const productStorageKey = "inventory-products";
+const warehouseStorageKey = "inventory-warehouses";
 const categoryStorageKey = "inventory-categories";
 const variationOptionStorageKey = "inventory-variation-options";
 const unitOptionStorageKey = "inventory-unit-options";
@@ -74,6 +83,18 @@ function getLogActor() {
   return localStorage.getItem("currentUser")?.trim() || "Unknown user";
 }
 
+function createWarehouseId(warehouses: Warehouse[]) {
+  const year = new Date().getFullYear();
+  const prefix = `WH-${year}-`;
+  const highestId = warehouses.reduce((highest, warehouse) => {
+    const match = warehouse.id.startsWith(prefix)
+      ? warehouse.id.slice(prefix.length).match(/^(\d+)$/)
+      : null;
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  return `${prefix}${String(highestId + 1).padStart(4, "0")}`;
+}
+
 function createProductId(products: Product[]) {
   const highestId = products.reduce((highest, product) => {
     const match = product.id.match(/^PRD-(\d+)$/);
@@ -93,6 +114,9 @@ function newVariation(
 export default function Inventory() {
   const [products, setProducts] = useState<Product[]>(() =>
     readStored<Product[]>(productStorageKey, []),
+  );
+  const [warehouses, setWarehouses] = useState<Warehouse[]>(() =>
+    readStored<Warehouse[]>(warehouseStorageKey, []),
   );
   const [categories, setCategories] = useState<string[]>(() =>
     readStored<string[]>(categoryStorageKey, []),
@@ -117,7 +141,14 @@ export default function Inventory() {
   const [logs, setLogs] = useState<ProductLog[]>(() =>
     readStored<ProductLog[]>(productLogStorageKey, []),
   );
-  const [view, setView] = useState<"products" | "form" | "logs" | "options">("products");
+  const [view, setView] = useState<
+    "products" | "form" | "logs" | "options" | "warehouses" | "warehouse-form"
+  >("products");
+  const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
+  const [warehouseId, setWarehouseId] = useState("");
+  const [warehouseName, setWarehouseName] = useState("");
+  const [warehouseAddress, setWarehouseAddress] = useState("");
+  const [warehouseError, setWarehouseError] = useState("");
   const [logProductId, setLogProductId] = useState<string | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productId, setProductId] = useState("");
@@ -138,6 +169,10 @@ export default function Inventory() {
   useEffect(() => {
     localStorage.setItem(productStorageKey, JSON.stringify(products));
   }, [products]);
+
+  useEffect(() => {
+    localStorage.setItem(warehouseStorageKey, JSON.stringify(warehouses));
+  }, [warehouses]);
 
   useEffect(() => {
     localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
@@ -243,6 +278,59 @@ export default function Inventory() {
         : [...current, product],
     );
     setView("products");
+  };
+
+  const openNewWarehouseForm = () => {
+    setEditingWarehouseId(null);
+    setWarehouseId(createWarehouseId(warehouses));
+    setWarehouseName("");
+    setWarehouseAddress("");
+    setWarehouseError("");
+    setView("warehouse-form");
+  };
+
+  const editWarehouse = (warehouse: Warehouse) => {
+    setEditingWarehouseId(warehouse.id);
+    setWarehouseId(warehouse.id);
+    setWarehouseName(warehouse.name);
+    setWarehouseAddress(warehouse.address);
+    setWarehouseError("");
+    setView("warehouse-form");
+  };
+
+  const saveWarehouse = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const id = warehouseId.trim();
+    if (!id || !warehouseName.trim() || !warehouseAddress.trim()) {
+      setWarehouseError("Enter the warehouse name, ID, and address.");
+      return;
+    }
+    if (
+      warehouses.some(
+        (warehouse) =>
+          warehouse.id.toLowerCase() === id.toLowerCase() &&
+          warehouse.id !== editingWarehouseId,
+      )
+    ) {
+      setWarehouseError("This warehouse ID is already in use.");
+      return;
+    }
+    const warehouse = {
+      id,
+      name: warehouseName.trim(),
+      address: warehouseAddress.trim(),
+    };
+    setWarehouses((current) =>
+      editingWarehouseId
+        ? current.map((item) => item.id === editingWarehouseId ? warehouse : item)
+        : [...current, warehouse],
+    );
+    setView("warehouses");
+  };
+
+  const deleteWarehouse = (id: string) => {
+    if (!window.confirm("Delete this warehouse?")) return;
+    setWarehouses((current) => current.filter((warehouse) => warehouse.id !== id));
   };
 
   const addCategory = () => {
@@ -423,6 +511,10 @@ export default function Inventory() {
   };
 
   const addVariation = () => {
+    if (!variationOptions.length || !unitOptions.length) {
+      setVariationError("Add at least one variation and one unit in Manage Options first.");
+      return;
+    }
     const price = variationPrice.trim();
     if (!price || !Number.isFinite(Number(price)) || Number(price) < 0) {
       setVariationError("Enter a valid price before adding this variation.");
@@ -562,6 +654,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("warehouses")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "warehouses" || view === "warehouse-form"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Building2 className="h-4 w-4 shrink-0" />
+              <span>Warehouses</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setOptionError("");
                 setView("options");
@@ -698,6 +802,160 @@ export default function Inventory() {
                   </div>
                 </div>
               </section>
+            ) : view === "warehouses" ? (
+              <section>
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory locations</p>
+                    <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Warehouses</h1>
+                    <p className="mt-1 text-sm text-slate-400">Manage the locations where your inventory is held.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={openNewWarehouseForm}
+                    className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"
+                  >
+                    <Plus className="mr-2 h-4 w-4" /> Add Warehouse
+                  </Button>
+                </div>
+                <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] text-left text-sm">
+                      <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
+                        <tr>
+                          <th className="px-5 py-4 font-medium">Warehouse</th>
+                          <th className="px-5 py-4 font-medium">Warehouse ID</th>
+                          <th className="px-5 py-4 font-medium">Address</th>
+                          <th className="px-5 py-4 text-right font-medium">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-700/80">
+                        {warehouses.map((warehouse) => (
+                          <tr key={warehouse.id} className="text-slate-200">
+                            <td className="px-5 py-4 font-medium text-white">{warehouse.name}</td>
+                            <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">{warehouse.id}</td>
+                            <td className="px-5 py-4 text-slate-300">{warehouse.address}</td>
+                            <td className="px-5 py-4">
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => editWarehouse(warehouse)}
+                                  className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                                  aria-label={`Edit ${warehouse.name}`}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => deleteWarehouse(warehouse.id)}
+                                  className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"
+                                  aria-label={`Delete ${warehouse.name}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {warehouses.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="px-5 py-16 text-center text-slate-400">
+                              <Building2 className="mx-auto mb-3 h-8 w-8 text-slate-500" />
+                              <p className="font-medium text-slate-300">No warehouses yet</p>
+                              <p className="mt-1 text-sm">Add a warehouse to start organizing inventory locations.</p>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            ) : view === "warehouse-form" ? (
+              <section className="mx-auto max-w-3xl">
+                <div className="mb-5 flex items-center gap-3 sm:mb-6">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setView("warehouses")}
+                    className="text-slate-300 hover:bg-slate-800 hover:text-white"
+                    aria-label="Back to warehouses"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </Button>
+                  <div>
+                    <h1 className="text-2xl font-bold text-white sm:text-3xl">
+                      {editingWarehouseId ? "Edit Warehouse" : "Add Warehouse"}
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-400">Add a location and its address to your inventory.</p>
+                  </div>
+                </div>
+                <form onSubmit={saveWarehouse} className="space-y-6 rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-xl backdrop-blur-sm sm:p-6">
+                  <div className="flex items-center justify-between border-b border-slate-700 pb-4">
+                    <div>
+                      <h2 className="font-semibold text-white">Warehouse details</h2>
+                      <p className="mt-1 text-xs text-slate-400">Name, warehouse ID, and address are required.</p>
+                    </div>
+                    <Building2 className="h-5 w-5 text-cyan-300" />
+                  </div>
+                  {warehouseError && (
+                    <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{warehouseError}</p>
+                  )}
+                  <label className="block space-y-2 text-sm font-medium text-slate-300">
+                    Warehouse name
+                    <Input
+                      value={warehouseName}
+                      onChange={(event) => setWarehouseName(event.target.value)}
+                      placeholder="e.g. Main Warehouse"
+                      required
+                      className="border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500"
+                    />
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="space-y-2 text-sm font-medium text-slate-300">
+                      Warehouse ID
+                      <Input
+                        value={warehouseId}
+                        onChange={(event) => setWarehouseId(event.target.value)}
+                        required
+                        className="border-slate-600 bg-slate-950/60 font-mono text-cyan-300"
+                      />
+                      <span className="block text-xs font-normal text-slate-400">Generated automatically; you can edit it before saving.</span>
+                    </label>
+                    <div className="hidden sm:block" />
+                  </div>
+                  <label className="block space-y-2 text-sm font-medium text-slate-300">
+                    <span className="flex items-center gap-2"><MapPin className="h-4 w-4 text-cyan-300" /> Address</span>
+                    <textarea
+                      value={warehouseAddress}
+                      onChange={(event) => setWarehouseAddress(event.target.value)}
+                      placeholder="Enter the complete address"
+                      required
+                      rows={4}
+                      className={`${fieldClass} h-auto min-h-28 resize-y py-3`}
+                    />
+                  </label>
+                  <div className="flex flex-col-reverse justify-end gap-2 border-t border-slate-700 pt-4 sm:flex-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setView("warehouses")}
+                      className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" className="bg-cyan-500 text-slate-950 hover:bg-cyan-400">
+                      <Save className="mr-2 h-4 w-4" />
+                      {editingWarehouseId ? "Save Changes" : "Save Warehouse"}
+                    </Button>
+                  </div>
+                </form>
+              </section>
             ) : view === "options" ? (
               <section>
                 <div className="mb-6">
@@ -744,7 +1002,7 @@ export default function Inventory() {
                                 addManagedOption(section.type);
                               }
                             }}
-                            placeholder={`Add ${section.title.toLowerCase().slice(0, -1)}`}
+                            placeholder={`Add ${section.type === "categories" ? "category" : section.type === "variations" ? "variation" : "unit"}`}
                             className="h-9 border-slate-600 bg-slate-950/60 text-sm text-white placeholder:text-slate-500"
                             aria-label={`Add ${section.title.toLowerCase()}`}
                           />
