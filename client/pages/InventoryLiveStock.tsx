@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Activity, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,7 +51,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
   const visibleWarehouses = warehouseFilter === "all"
     ? allWarehouses
     : allWarehouses.filter((warehouse) => warehouse.id === warehouseFilter);
-  const rows = useMemo(() => {
+  const groups = useMemo(() => {
     const byKey = new Map<string, { product: { id: string; name: string; category: string }; variation: string; unit: string }>();
     products.forEach((product) => {
       const variations = product.variations.length ? product.variations : [{ id: "", preset: "—", unit: "—", price: "" }];
@@ -66,7 +66,13 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
       variation: entry.variation,
       unit: entry.unit,
     }));
-    return [...byKey.values()].filter((row) => `${row.product.name} ${row.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
+    const grouped = new Map<string, { product: { id: string; name: string; category: string }; variations: { variation: string; unit: string }[] }>();
+    byKey.forEach(({ product, variation, unit }) => {
+      const group = grouped.get(product.id) ?? { product, variations: [] };
+      group.variations.push({ variation, unit });
+      grouped.set(product.id, group);
+    });
+    return [...grouped.values()].filter((group) => `${group.product.name} ${group.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
   }, [products, stock, query]);
 
   const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
@@ -100,7 +106,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
         </label>
       </div>
 
-      {allWarehouses.length && rows.length ? (
+      {allWarehouses.length && groups.length ? (
         <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
@@ -115,22 +121,30 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/80">
-                {rows.map(({ product, variation, unit }, index) => {
-                  const total = visibleWarehouses.reduce((sum, warehouse) => sum + quantityFor(product.id, variation, unit, warehouse.id), 0);
-                  return (
-                    <tr key={`${product.id}-${variation}-${unit}`} className="text-slate-200">
-                      <td className="px-4 py-3 text-slate-400">{index + 1}</td>
-                      <td className="px-4 py-3 font-medium text-white">{product.name}</td>
-                      <td className="px-4 py-3 text-slate-300">{product.category}</td>
-                      <td className="px-4 py-3 text-slate-300">{variation}{unit !== "—" ? ` · ${unit}` : ""}</td>
-                      {visibleWarehouses.map((warehouse) => {
-                        const quantity = quantityFor(product.id, variation, unit, warehouse.id);
-                        return <td key={warehouse.id} className="px-4 py-3 text-slate-200">{formatQuantity(quantity)}{unit !== "—" ? ` ${unit}` : ""}</td>;
-                      })}
-                      <td className="px-4 py-3 text-right font-semibold text-white">{formatQuantity(total)}{unit !== "—" ? ` ${unit}` : ""}</td>
-                    </tr>
-                  );
-                })}
+                {groups.map(({ product, variations }, index) => (
+                  <Fragment key={product.id}>
+                    {variations.map(({ variation, unit }, variationIndex) => {
+                      const total = visibleWarehouses.reduce((sum, warehouse) => sum + quantityFor(product.id, variation, unit, warehouse.id), 0);
+                      return (
+                        <tr key={`${variation}-${unit}`} className="text-slate-200">
+                          {variationIndex === 0 && (
+                            <>
+                              <td rowSpan={variations.length} className="px-4 py-3 align-top text-slate-400">{index + 1}</td>
+                              <td rowSpan={variations.length} className="px-4 py-3 align-top font-medium text-white">{product.name}</td>
+                              <td rowSpan={variations.length} className="px-4 py-3 align-top text-slate-300">{product.category}</td>
+                            </>
+                          )}
+                          <td className="px-4 py-3 text-slate-300">{variation}{unit !== "—" ? ` · ${unit}` : ""}</td>
+                          {visibleWarehouses.map((warehouse) => {
+                            const quantity = quantityFor(product.id, variation, unit, warehouse.id);
+                            return <td key={warehouse.id} className="px-4 py-3 text-slate-200">{formatQuantity(quantity)}{unit !== "—" ? ` ${unit}` : ""}</td>;
+                          })}
+                          <td className="px-4 py-3 text-right font-semibold text-white">{formatQuantity(total)}{unit !== "—" ? ` ${unit}` : ""}</td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>
