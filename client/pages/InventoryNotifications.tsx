@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import InventoryClosingStockDetail, { type ClosingStockRecord } from "@/pages/InventoryClosingStockDetail";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type ApprovalKind = "purchase" | "closing" | "transfer";
@@ -15,15 +16,6 @@ type PurchaseRecord = {
   createdBy: string;
   purchasedAt: string;
   vendor: string;
-};
-
-type ClosingRecord = {
-  id: string;
-  warehouseName: string;
-  recordedBy: string;
-  recordedAt: string;
-  status: string;
-  lines: unknown[];
 };
 
 type TransferRecord = {
@@ -46,6 +38,7 @@ type ApprovalItem = {
   submittedBy: string;
   at: string;
   details: string;
+  closing?: ClosingStockRecord;
 };
 
 const kindLabel: Record<ApprovalKind, string> = {
@@ -90,7 +83,7 @@ async function fetchRecords<T>(path: string): Promise<T[]> {
   return data.data as T[];
 }
 
-function buildItems(purchases: PurchaseRecord[], closings: ClosingRecord[], transfers: TransferRecord[]): ApprovalItem[] {
+function buildItems(purchases: PurchaseRecord[], closings: ClosingStockRecord[], transfers: TransferRecord[]): ApprovalItem[] {
   const items: ApprovalItem[] = [
     ...purchases
       .filter((purchase) => purchase.status === "Pending")
@@ -115,6 +108,7 @@ function buildItems(purchases: PurchaseRecord[], closings: ClosingRecord[], tran
         submittedBy: closing.recordedBy,
         at: closing.recordedAt,
         details: `${closing.lines.length} products counted`,
+        closing,
       })),
     ...transfers
       .filter((transfer) => transfer.status === "Pending")
@@ -138,6 +132,7 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyKey, setBusyKey] = useState("");
+  const [viewingClosing, setViewingClosing] = useState<ClosingStockRecord | null>(null);
   const canDecide = ["admin", "it", "hr"].includes(localStorage.getItem("userRole") || "");
 
   const loadApprovals = useCallback(async () => {
@@ -146,7 +141,7 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
     try {
       const [purchases, closings, transfers] = await Promise.all([
         fetchRecords<PurchaseRecord>(kindPath.purchase),
-        fetchRecords<ClosingRecord>(kindPath.closing),
+        fetchRecords<ClosingStockRecord>(kindPath.closing),
         fetchRecords<TransferRecord>(kindPath.transfer),
       ]);
       setItems(buildItems(purchases, closings, transfers));
@@ -184,6 +179,10 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
     }
   }
 
+  if (viewingClosing) {
+    return <InventoryClosingStockDetail record={viewingClosing} onBack={() => setViewingClosing(null)} />;
+  }
+
   return (
     <section>
       <div className="mb-5 sm:mb-6">
@@ -216,6 +215,7 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
               canDecide={canDecide}
               busy={busyKey === item.key}
               onDecide={decide}
+              onView={setViewingClosing}
             />
           ))}
         </ul>
@@ -237,9 +237,61 @@ type ApprovalCardProps = {
   canDecide: boolean;
   busy: boolean;
   onDecide: (item: ApprovalItem, decision: Decision) => void;
+  onView: (record: ClosingStockRecord) => void;
 };
 
-function ApprovalCard({ item, canDecide, busy, onDecide }: ApprovalCardProps) {
+function ApprovalCard({ item, canDecide, busy, onDecide, onView }: ApprovalCardProps) {
+  const actions = canDecide ? (
+    <div className="flex shrink-0 gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDecide(item, "approve");
+        }}
+        className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"
+      >
+        <Check className="mr-2 h-4 w-4" /> Approve
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDecide(item, "reject");
+        }}
+        className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"
+      >
+        <X className="mr-2 h-4 w-4" /> Reject
+      </Button>
+    </div>
+  ) : (
+    <p className="text-xs text-slate-500">Only admin, IT and HR can decide this request</p>
+  );
+
+  if (item.closing) {
+    return (
+      <li
+        onClick={() => onView(item.closing!)}
+        className="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/50 px-4 py-3 text-sm shadow-lg backdrop-blur-sm hover:bg-slate-800/50"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-slate-200">
+          <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-medium text-cyan-300">{kindLabel[item.kind]}</span>
+          <span className="font-mono text-cyan-300">{item.title}</span>
+          <span>{item.location}</span>
+          <span className="text-slate-400">{item.submittedBy || "—"}</span>
+          <span className="text-slate-400">{formatWhen(item.at)}</span>
+        </div>
+        {actions}
+      </li>
+    );
+  }
+
   return (
     <li className="flex flex-col gap-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
       <div className="min-w-0 space-y-1">
@@ -252,33 +304,7 @@ function ApprovalCard({ item, canDecide, busy, onDecide }: ApprovalCardProps) {
           {item.details} · Submitted by {item.submittedBy || "—"} · {formatWhen(item.at)}
         </p>
       </div>
-
-      {canDecide ? (
-        <div className="flex shrink-0 gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => onDecide(item, "approve")}
-            className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"
-          >
-            <Check className="mr-2 h-4 w-4" /> Approve
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => onDecide(item, "reject")}
-            className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"
-          >
-            <X className="mr-2 h-4 w-4" /> Reject
-          </Button>
-        </div>
-      ) : (
-        <p className="text-xs text-slate-500">Only admin, IT and HR can decide this request</p>
-      )}
+      {actions}
     </li>
   );
 }
