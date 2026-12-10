@@ -17,6 +17,7 @@ type Variation = {
   id: string;
   preset: string;
   unit: string;
+  price: string;
 };
 
 type Product = {
@@ -50,8 +51,12 @@ function createProductId(products: Product[]) {
   return `PRD-${String(highestId + 1).padStart(4, "0")}`;
 }
 
-function newVariation(preset = presets[0], unit = "pack"): Variation {
-  return { id: `${Date.now()}-${Math.random()}`, preset, unit };
+function newVariation(
+  preset = presets[0],
+  unit = "pack",
+  price = "",
+): Variation {
+  return { id: `${Date.now()}-${Math.random()}`, preset, unit, price };
 }
 
 export default function Inventory() {
@@ -70,6 +75,8 @@ export default function Inventory() {
   const [newCategory, setNewCategory] = useState("");
   const [variationPreset, setVariationPreset] = useState(presets[0]);
   const [variationUnit, setVariationUnit] = useState("pack");
+  const [variationPrice, setVariationPrice] = useState("");
+  const [variationError, setVariationError] = useState("");
   const [variations, setVariations] = useState<Variation[]>([]);
   const [editingVariationId, setEditingVariationId] = useState<string | null>(
     null,
@@ -93,6 +100,8 @@ export default function Inventory() {
     setVariations([]);
     setVariationPreset(presets[0]);
     setVariationUnit("pack");
+    setVariationPrice("");
+    setVariationError("");
     setEditingVariationId(null);
     setView("form");
   };
@@ -105,12 +114,36 @@ export default function Inventory() {
     setShowNewCategory(false);
     setNewCategory("");
     setVariations(product.variations);
+    setVariationPreset(presets[0]);
+    setVariationUnit("pack");
+    setVariationPrice("");
+    setVariationError("");
     setEditingVariationId(null);
     setView("form");
   };
 
   const saveProduct = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const seenVariations = new Set<string>();
+    const hasDuplicateVariation = variations.some((variation) => {
+      const key = `${variation.preset}:${variation.unit}`;
+      if (seenVariations.has(key)) return true;
+      seenVariations.add(key);
+      return false;
+    });
+    if (hasDuplicateVariation) {
+      setVariationError("This variation and unit have already been added.");
+      return;
+    }
+    if (
+      variations.some(
+        (variation) =>
+          !variation.price || !Number.isFinite(Number(variation.price)) || Number(variation.price) < 0,
+      )
+    ) {
+      setVariationError("Enter a valid price for every variation.");
+      return;
+    }
     const product: Product = {
       id: productId,
       name: name.trim(),
@@ -140,10 +173,28 @@ export default function Inventory() {
   };
 
   const addVariation = () => {
+    const price = variationPrice.trim();
+    if (!price || !Number.isFinite(Number(price)) || Number(price) < 0) {
+      setVariationError("Enter a valid price before adding this variation.");
+      return;
+    }
+    if (
+      variations.some(
+        (variation) =>
+          variation.preset === variationPreset && variation.unit === variationUnit,
+      )
+    ) {
+      setVariationError("This variation and unit have already been added.");
+      return;
+    }
     setVariations((current) => [
       ...current,
-      newVariation(variationPreset, variationUnit),
+      newVariation(variationPreset, variationUnit, price),
     ]);
+    setVariationPreset(presets[0]);
+    setVariationUnit("pack");
+    setVariationPrice("");
+    setVariationError("");
   };
 
   const updateVariation = (id: string, changes: Partial<Variation>) => {
@@ -223,7 +274,7 @@ export default function Inventory() {
                           <th className="px-5 py-4 font-medium">Product ID</th>
                           <th className="px-5 py-4 font-medium">Name</th>
                           <th className="px-5 py-4 font-medium">Category</th>
-                          <th className="px-5 py-4 font-medium">Variations</th>
+                          <th className="px-5 py-4 font-medium">Variations &amp; Price</th>
                           <th className="px-5 py-4 text-right font-medium">Actions</th>
                         </tr>
                       </thead>
@@ -247,7 +298,7 @@ export default function Inventory() {
                                       key={variation.id}
                                       className="rounded-full border border-slate-600 bg-slate-800 px-2 py-1 text-xs"
                                     >
-                                      {variation.preset} / {variation.unit}
+                                      {variation.preset} / {variation.unit} · {variation.price ? `Price: ${variation.price}` : "Price not set"}
                                     </span>
                                   ))}
                                 </div>
@@ -413,7 +464,7 @@ export default function Inventory() {
                       </span>
                     </div>
 
-                    <div className="grid gap-3 rounded-lg border border-slate-700 bg-slate-950/30 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-4">
+                    <div className="grid gap-3 rounded-lg border border-slate-700 bg-slate-950/30 p-3 sm:grid-cols-2 sm:items-end sm:p-4 lg:grid-cols-[1fr_1fr_1fr_auto]">
                       <label className="space-y-2 text-sm font-medium text-slate-300">
                         Variation
                         <select
@@ -442,6 +493,18 @@ export default function Inventory() {
                           ))}
                         </select>
                       </label>
+                      <label className="space-y-2 text-sm font-medium text-slate-300">
+                        Price
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={variationPrice}
+                          onChange={(event) => setVariationPrice(event.target.value)}
+                          placeholder="Enter price"
+                          className="border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500"
+                        />
+                      </label>
                       <Button
                         type="button"
                         onClick={addVariation}
@@ -450,6 +513,11 @@ export default function Inventory() {
                         <Plus className="mr-2 h-4 w-4" /> Add Variation
                       </Button>
                     </div>
+                    {variationError && (
+                      <p role="alert" className="mt-2 text-sm text-red-300">
+                        {variationError}
+                      </p>
+                    )}
 
                     {variations.length > 0 && (
                       <div className="mt-3 space-y-2">
@@ -492,10 +560,45 @@ export default function Inventory() {
                                     </option>
                                   ))}
                                 </select>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={variation.price || ""}
+                                  onChange={(event) =>
+                                    updateVariation(variation.id, {
+                                      price: event.target.value,
+                                    })
+                                  }
+                                  placeholder="Price"
+                                  className="h-10 min-w-28 flex-1 border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500"
+                                  aria-label="Edit variation price"
+                                />
                                 <Button
                                   type="button"
                                   size="sm"
-                                  onClick={() => setEditingVariationId(null)}
+                                  onClick={() => {
+                                    const duplicate = variations.some(
+                                      (item) =>
+                                        item.id !== variation.id &&
+                                        item.preset === variation.preset &&
+                                        item.unit === variation.unit,
+                                    );
+                                    if (duplicate) {
+                                      setVariationError("This variation and unit have already been added.");
+                                      return;
+                                    }
+                                    if (
+                                      !variation.price ||
+                                      !Number.isFinite(Number(variation.price)) ||
+                                      Number(variation.price) < 0
+                                    ) {
+                                      setVariationError("Enter a valid price for this variation.");
+                                      return;
+                                    }
+                                    setVariationError("");
+                                    setEditingVariationId(null);
+                                  }}
                                   className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"
                                 >
                                   <Save className="mr-1.5 h-4 w-4" /> Save
@@ -505,7 +608,8 @@ export default function Inventory() {
                               <>
                                 <span className="min-w-0 flex-1 text-sm font-medium text-slate-200">
                                   {variation.preset} <span className="text-slate-500">/</span>{" "}
-                                  {variation.unit}
+                                  {variation.unit} <span className="text-slate-500">·</span>{" "}
+                                  {variation.price ? `Price: ${variation.price}` : "Price not set"}
                                 </span>
                                 <Button
                                   type="button"
@@ -525,6 +629,7 @@ export default function Inventory() {
                                     setVariations((current) =>
                                       current.filter((item) => item.id !== variation.id),
                                     );
+                                    setVariationError("");
                                     if (editingVariationId === variation.id) {
                                       setEditingVariationId(null);
                                     }
