@@ -38,9 +38,6 @@ type Props = {
   onStockChanged: () => void;
 };
 
-const fieldClass =
-  "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20";
-
 function formatQuantity(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
@@ -51,8 +48,6 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [adding, setAdding] = useState(false);
-  const [storeFilter, setStoreFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const isAdmin = localStorage.getItem("userRole") === "admin";
 
@@ -79,22 +74,15 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
     loadRecords();
   }, [loadRecords]);
 
-  const categories = useMemo(
-    () => Array.from(new Set(records.flatMap((record) => record.lines.map((line) => line.category).filter(Boolean)))).sort(),
-    [records],
-  );
-
   const visibleRecords = useMemo(() => {
     const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
     return records.filter((record) => {
-      if (storeFilter && record.fromWarehouseId !== storeFilter && record.toWarehouseId !== storeFilter) return false;
-      if (categoryFilter && !record.lines.some((line) => line.category === categoryFilter)) return false;
       const day = localDateKey(record.transferredAt);
       if (fromDate && day < fromDate) return false;
       if (toDate && day > toDate) return false;
       return true;
     });
-  }, [records, storeFilter, categoryFilter, dateRange]);
+  }, [records, dateRange]);
   const transferPager = usePagination(visibleRecords);
 
   async function handleDelete(record: TransferRecord) {
@@ -165,30 +153,8 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         </Button>
       </div>
 
-      <div className="mb-5 grid gap-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-3 sm:p-6">
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          Store / Warehouse
-          <select value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)} className={fieldClass}>
-            <option value="">All stores / warehouses</option>
-            {warehouses.map((warehouse) => (
-              <option key={warehouse.id} value={warehouse.id}>
-                {warehouse.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          Category
-          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className={fieldClass}>
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="space-y-2 text-sm font-medium text-slate-300">
+      <div className="mb-5 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:p-6">
+        <div className="max-w-xs space-y-2 text-sm font-medium text-slate-300">
           <span>Date range</span>
           <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
         </div>
