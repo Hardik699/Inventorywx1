@@ -195,7 +195,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
               <tr>
-                <th className="px-4 py-3">Date / Challan</th>
+                <th className="px-4 py-3">Date / Transfer ID</th>
                 <th className="px-4 py-3">From</th>
                 <th className="px-4 py-3">To</th>
                 <th className="px-4 py-3 text-right">Total qty</th>
@@ -209,7 +209,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                 <tr key={record.id} className="text-slate-200">
                   <td className="px-4 py-3">
                     <p>{new Date(record.transferredAt).toLocaleString("en-IN")}</p>
-                    <p className="font-mono text-xs text-slate-500">{record.challanNumber}</p>
+                    <p className="font-mono text-base font-bold text-white">{record.challanNumber}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-slate-500" />{record.fromWarehouseName}</span>
