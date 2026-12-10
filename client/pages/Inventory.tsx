@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
+import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,6 +30,7 @@ import {
   MapPin,
   ShoppingCart,
   Activity,
+  ClipboardList,
 } from "lucide-react";
 
 type Variation = {
@@ -163,6 +165,7 @@ export default function Inventory() {
     | "warehouses"
     | "warehouse-form"
     | "purchases"
+    | "closing-stock"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -743,6 +746,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("closing-stock")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "closing-stock"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ClipboardList className="h-4 w-4 shrink-0" />
+              <span>Closing Stock</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("warehouses")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "warehouses" || view === "warehouse-form"
@@ -776,7 +791,9 @@ export default function Inventory() {
           aria-label="Inventory content"
         >
           <div className="mx-auto w-full max-w-6xl">
-            {view === "live-stock" ? (
+            {view === "closing-stock" ? (
+              <InventoryClosingStock warehouses={warehouses} stock={stockBalances} />
+            ) : view === "live-stock" ? (
               <InventoryLiveStock products={products} warehouses={warehouses} stock={stockBalances} />
             ) : view === "products" ? (
               <section>
