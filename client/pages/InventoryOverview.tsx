@@ -23,6 +23,7 @@ import {
   Receipt,
   ShoppingCart,
   Store,
+  X,
 } from "lucide-react";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
@@ -58,6 +59,9 @@ const COLORS = ["#22d3ee", "#3b82f6", "#a78bfa", "#f472b6", "#fbbf24", "#34d399"
 const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const compact = (n: number) =>
   n >= 10000000 ? `${(n / 10000000).toFixed(1)}Cr` : n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n));
+const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const dateInputClass =
+  "h-10 rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 [color-scheme:dark]";
 
 const tooltipStyle = {
   backgroundColor: "#0f172a",
@@ -100,13 +104,16 @@ function Card({ title, subtitle, children, className = "" }: { title: string; su
 }
 
 function Empty() {
-  return <div className="flex h-64 items-center justify-center text-sm text-slate-500">No data yet</div>;
+  return <div className="flex h-64 items-center justify-center text-sm text-slate-500">No purchases match these filters</div>;
 }
 
 export default function InventoryOverview({ totalProducts, totalWarehouses, totalCategories }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -124,31 +131,49 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
     })();
   }, []);
 
-  const stats = useMemo(() => {
-    const valid = purchases.filter((p) => p.status !== "Voided");
-    const total = valid.reduce((s, p) => s + p.total, 0);
-    const items = valid.flatMap((p) => p.items.map((i) => ({ ...i, vendor: p.vendor })));
-    const now = new Date();
-    const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const thisMonth = valid
-      .filter((p) => monthKey(new Date(p.purchasedAt)) === monthKey(now))
-      .reduce((s, p) => s + p.total, 0);
+  const allCategories = useMemo(
+    () =>
+      [...new Set(purchases.filter((p) => p.status !== "Voided").flatMap((p) => p.items.map((i) => i.category)))].sort(),
+    [purchases],
+  );
 
-    const months: { key: string; label: string; total: number; orders: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      months.push({ key: monthKey(d), label: d.toLocaleString("en", { month: "short", year: "2-digit" }), total: 0, orders: 0 });
-    }
-    valid.forEach((p) => {
-      const m = months.find((x) => x.key === monthKey(new Date(p.purchasedAt)));
-      if (m) {
-        m.total += p.total;
-        m.orders += 1;
-      }
+  const stats = useMemo(() => {
+    const from = fromDate ? new Date(`${fromDate}T00:00:00`) : null;
+    const to = toDate ? new Date(`${toDate}T23:59:59.999`) : null;
+    const categorySet = new Set(selectedCategories);
+
+    const rows = purchases
+      .filter((p) => p.status !== "Voided")
+      .filter((p) => {
+        const date = new Date(p.purchasedAt);
+        return (!from || date >= from) && (!to || date <= to);
+      })
+      .map((p) => {
+        const items = categorySet.size ? p.items.filter((i) => categorySet.has(i.category)) : p.items;
+        return { purchase: p, items, total: items.reduce((s, i) => s + i.total, 0) };
+      })
+      .filter((row) => row.items.length > 0);
+
+    const total = rows.reduce((s, r) => s + r.total, 0);
+    const allItems = rows.flatMap((r) => r.items.map((i) => ({ ...i, vendor: r.purchase.vendor })));
+
+    const monthMap = new Map<string, { key: string; label: string; total: number; orders: number }>();
+    rows.forEach((r) => {
+      const date = new Date(r.purchase.purchasedAt);
+      const key = monthKey(date);
+      const month = monthMap.get(key) ?? {
+        key,
+        label: date.toLocaleString("en", { month: "short", year: "2-digit" }),
+        total: 0,
+        orders: 0,
+      };
+      month.total += r.total;
+      month.orders += 1;
+      monthMap.set(key, month);
     });
 
     const topItems = Object.values(
-      items.reduce<Record<string, { name: string; quantity: number; total: number; unit: string }>>((acc, i) => {
+      allItems.reduce<Record<string, { name: string; quantity: number; total: number; unit: string }>>((acc, i) => {
         const a = acc[i.productId] || (acc[i.productId] = { name: i.productName, quantity: 0, total: 0, unit: i.unit });
         a.quantity += i.quantity;
         a.total += i.total;
@@ -159,24 +184,35 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       .slice(0, 8);
 
     return {
-      valid,
+      rows,
       total,
-      thisMonth,
-      avg: valid.length ? total / valid.length : 0,
-      pending: purchases.filter((p) => p.status === "Pending").length,
-      approved: purchases.filter((p) => p.status === "Approved").length,
-      months,
+      lineCount: allItems.length,
+      avg: rows.length ? total / rows.length : 0,
+      vendorCount: new Set(rows.map((r) => r.purchase.vendor)).size,
+      pending: rows.filter((r) => r.purchase.status === "Pending").length,
+      approved: rows.filter((r) => r.purchase.status === "Approved").length,
+      months: [...monthMap.values()].sort((a, b) => a.key.localeCompare(b.key)),
       topItems,
-      byCategory: sumBy(items, (i) => i.category, (i) => i.total),
-      byVendor: sumBy(valid, (p) => p.vendor, (p) => p.total).slice(0, 6),
-      byWarehouse: sumBy(valid, (p) => p.warehouseName, (p) => p.total),
-      recent: [...valid].sort((a, b) => +new Date(b.purchasedAt) - +new Date(a.purchasedAt)).slice(0, 6),
+      byCategory: sumBy(allItems, (i) => i.category, (i) => i.total),
+      byVendor: sumBy(rows, (r) => r.purchase.vendor, (r) => r.total).slice(0, 6),
+      byWarehouse: sumBy(rows, (r) => r.purchase.warehouseName, (r) => r.total),
+      recent: [...rows]
+        .sort((a, b) => +new Date(b.purchase.purchasedAt) - +new Date(a.purchase.purchasedAt))
+        .slice(0, 6),
     };
-  }, [purchases]);
+  }, [purchases, fromDate, toDate, selectedCategories]);
+
+  const toggleCategory = (category: string) => {
+    setSelectedCategories((current) =>
+      current.includes(category) ? current.filter((c) => c !== category) : [...current, category],
+    );
+  };
+
+  const filtersActive = Boolean(fromDate || toDate || selectedCategories.length);
 
   if (loading) return <p className="text-sm text-slate-400">Loading overview...</p>;
 
-  const monthlyHasData = stats.months.some((m) => m.total > 0);
+  const monthlyHasData = stats.months.length > 0;
 
   return (
     <section>
@@ -186,19 +222,73 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       </div>
       {error && <p className="mb-4 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
 
+      <div className="mb-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-xl backdrop-blur-sm">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            From
+            <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className={dateInputClass} aria-label="Start date" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            To
+            <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className={dateInputClass} aria-label="End date" />
+          </label>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setFromDate("");
+                setToDate("");
+                setSelectedCategories([]);
+              }}
+              className="inline-flex h-10 items-center gap-1 rounded-md px-3 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-4 w-4" /> Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Categories</p>
+          {allCategories.length ? (
+            <div className="flex flex-wrap gap-2">
+              {allCategories.map((category) => {
+                const active = selectedCategories.includes(category);
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleCategory(category)}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                        : "border-slate-600 bg-slate-950/60 text-slate-300 hover:border-slate-500 hover:text-white"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No categories yet</p>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={IndianRupee} label="Total Purchases" value={money(stats.total)} sub={`${stats.valid.length} purchase orders`} tone="bg-cyan-500/20 text-cyan-300" />
-        <Kpi icon={ShoppingCart} label="This Month" value={money(stats.thisMonth)} sub="Current month spend" tone="bg-blue-500/20 text-blue-300" />
+        <Kpi icon={IndianRupee} label="Total Purchases" value={money(stats.total)} sub={`${stats.rows.length} purchase orders`} tone="bg-cyan-500/20 text-cyan-300" />
+        <Kpi icon={ShoppingCart} label="Line Items" value={String(stats.lineCount)} sub="Products bought" tone="bg-blue-500/20 text-blue-300" />
         <Kpi icon={Boxes} label="Total Products" value={String(totalProducts)} sub={`${totalCategories} categories`} tone="bg-violet-500/20 text-violet-300" />
         <Kpi icon={Building2} label="Warehouses" value={String(totalWarehouses)} sub="Active locations" tone="bg-emerald-500/20 text-emerald-300" />
         <Kpi icon={Receipt} label="Avg. Order Value" value={money(stats.avg)} tone="bg-amber-500/20 text-amber-300" />
-        <Kpi icon={Store} label="Vendors" value={String(new Set(stats.valid.map((p) => p.vendor)).size)} sub="Purchased from" tone="bg-pink-500/20 text-pink-300" />
+        <Kpi icon={Store} label="Vendors" value={String(stats.vendorCount)} sub="Purchased from" tone="bg-pink-500/20 text-pink-300" />
         <Kpi icon={CheckCircle2} label="Approved" value={String(stats.approved)} sub="Purchase orders" tone="bg-emerald-500/20 text-emerald-300" />
         <Kpi icon={Clock} label="Pending" value={String(stats.pending)} sub="Awaiting approval" tone="bg-orange-500/20 text-orange-300" />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card title="Monthly Purchases" subtitle="Last 6 months spend" className="lg:col-span-2">
+        <Card title="Monthly Purchases" subtitle="Spend per month" className="lg:col-span-2">
           {monthlyHasData ? (
             <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={stats.months}>
@@ -310,7 +400,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-700/80 text-slate-200">
-                  {stats.recent.map((p) => (
+                  {stats.recent.map(({ purchase: p, total }) => (
                     <tr key={p.purchaseId}>
                       <td className="py-3 pr-3 font-mono text-cyan-300">{p.purchaseId}</td>
                       <td className="py-3 pr-3">{p.vendor}</td>
@@ -320,7 +410,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                           {p.status}
                         </span>
                       </td>
-                      <td className="py-3 text-right font-medium text-white">{money(p.total)}</td>
+                      <td className="py-3 text-right font-medium text-white">{money(total)}</td>
                     </tr>
                   ))}
                 </tbody>
