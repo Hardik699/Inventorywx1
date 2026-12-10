@@ -143,6 +143,10 @@ export default function Inventory() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+  const visibleProducts = productCategoryFilter === "all"
+    ? products
+    : products.filter((product) => product.category === productCategoryFilter);
   const [variationOptions, setVariationOptions] = useState<string[]>(defaultVariations);
   const [unitOptions, setUnitOptions] = useState<string[]>(defaultUnits);
   const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
@@ -847,6 +851,16 @@ export default function Inventory() {
                   </div>
                 </div>
 
+                <div className="mb-4 max-w-xs">
+                  <Select value={productCategoryFilter} onValueChange={setProductCategoryFilter}>
+                    <SelectTrigger aria-label="Filter products by category" className="border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger>
+                    <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                      <SelectItem value="all">All categories</SelectItem>
+                      {categories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[620px] text-left text-sm">
@@ -859,7 +873,7 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-700/80">
-                        {products.map((product) => (
+                        {visibleProducts.map((product) => (
                           <tr key={product.id} className="text-slate-200">
                             <td className="whitespace-nowrap px-5 py-4 font-mono text-cyan-300">
                               {product.id}
@@ -909,7 +923,7 @@ export default function Inventory() {
                             </td>
                           </tr>
                         ))}
-                        {products.length === 0 && (
+                        {visibleProducts.length === 0 && (
                           <tr>
                             <td
                               colSpan={4}
@@ -917,10 +931,10 @@ export default function Inventory() {
                             >
                               <PackagePlus className="mx-auto mb-3 h-8 w-8 text-slate-500" />
                               <p className="font-medium text-slate-300">
-                                No products yet
+                                {products.length ? "No products in this category" : "No products yet"}
                               </p>
                               <p className="mt-1 text-sm">
-                                Add your first product to get started.
+                                {products.length ? "Choose another category to see its products." : "Add your first product to get started."}
                               </p>
                             </td>
                           </tr>
