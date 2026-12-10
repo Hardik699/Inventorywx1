@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowLeft, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -68,7 +68,17 @@ type Purchase = {
   status: "Pending";
 };
 
+type PurchaseLog = {
+  id: string;
+  purchaseId: string;
+  action: "created" | "updated" | "deleted";
+  actor: string;
+  timestamp: string;
+  summary: string[];
+};
+
 const purchaseStorageKey = "inventory-purchases";
+const purchaseLogStorageKey = "inventory-purchase-logs";
 const vendorStorageKey = "inventory-vendors";
 const inputClass =
   "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
@@ -114,6 +124,16 @@ function formatAmount(value: number) {
   });
 }
 
+function getPurchaseChanges(before: Purchase, after: Purchase) {
+  return [
+    ...(before.invoice !== after.invoice ? ["Invoice number changed"] : []),
+    ...(before.purchasedAt !== after.purchasedAt ? ["Purchase date changed"] : []),
+    ...(before.warehouseId !== after.warehouseId ? ["Warehouse changed"] : []),
+    ...(before.vendor !== after.vendor ? ["Vendor changed"] : []),
+    ...(JSON.stringify(before.items) !== JSON.stringify(after.items) ? ["Purchase items or totals changed"] : []),
+  ];
+}
+
 type Props = {
   products: PurchaseProduct[];
   warehouses: PurchaseWarehouse[];
@@ -138,7 +158,12 @@ export default function InventoryPurchases({
   const [vendors, setVendors] = useState<string[]>(() =>
     readStored<string[]>(vendorStorageKey, []),
   );
-  const [view, setView] = useState<"list" | "form">("list");
+  const [view, setView] = useState<"list" | "form" | "detail" | "logs">("list");
+  const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
+  const [purchaseLogs, setPurchaseLogs] = useState<PurchaseLog[]>(() =>
+    readStored<PurchaseLog[]>(purchaseLogStorageKey, []),
+  );
   const [warehouseId, setWarehouseId] = useState("");
   const [vendor, setVendor] = useState("");
   const [newVendor, setNewVendor] = useState("");
@@ -155,7 +180,12 @@ export default function InventoryPurchases({
     localStorage.setItem(vendorStorageKey, JSON.stringify(vendors));
   }, [vendors]);
 
+  useEffect(() => {
+    localStorage.setItem(purchaseLogStorageKey, JSON.stringify(purchaseLogs));
+  }, [purchaseLogs]);
+
   const resetForm = () => {
+    setEditingPurchaseId(null);
     setWarehouseId("");
     setVendor("");
     setNewVendor("");
@@ -286,8 +316,11 @@ export default function InventoryPurchases({
 
     onSaveProducts([...changedProducts.values()], nextCategories);
 
+    const previousPurchase = editingPurchaseId
+      ? purchases.find((item) => item.id === editingPurchaseId)
+      : null;
     const purchase: Purchase = {
-      id: `${Date.now()}-${Math.random()}`,
+      id: editingPurchaseId || `${Date.now()}-${Math.random()}`,
       warehouseId: warehouse.id,
       warehouseName: warehouse.name,
       vendor,
@@ -295,19 +328,82 @@ export default function InventoryPurchases({
       purchasedAt,
       items,
       total: items.reduce((sum, item) => sum + item.total, 0),
-      status: "Pending",
+      status: previousPurchase?.status || "Pending",
     };
-    setPurchases((current) => [purchase, ...current]);
+    setPurchases((current) => previousPurchase
+      ? current.map((item) => item.id === purchase.id ? purchase : item)
+      : [purchase, ...current]);
+    const changes = previousPurchase ? getPurchaseChanges(previousPurchase, purchase) : [];
+    setPurchaseLogs((current) => [{
+      id: `${Date.now()}-${Math.random()}`,
+      purchaseId: purchase.id,
+      action: previousPurchase ? "updated" : "created",
+      actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
+      timestamp: new Date().toISOString(),
+      summary: previousPurchase
+        ? changes.length ? changes : ["Purchase saved with no field changes"]
+        : [`Purchase created · Invoice ${purchase.invoice}`],
+    }, ...current]);
+    setSelectedPurchaseId(purchase.id);
+    setEditingPurchaseId(null);
     setError("");
-    setView("list");
+    setView("detail");
   };
 
   const deletePurchase = (id: string) => {
     if (!window.confirm("Delete this purchase?")) return;
-    setPurchases((current) => current.filter((purchase) => purchase.id !== id));
+    const purchase = purchases.find((item) => item.id === id);
+    if (purchase) {
+      setPurchaseLogs((current) => [{
+        id: `${Date.now()}-${Math.random()}`,
+        purchaseId: id,
+        action: "deleted",
+        actor: localStorage.getItem("currentUser")?.trim() || "Unknown user",
+        timestamp: new Date().toISOString(),
+        summary: [`Purchase deleted · Invoice ${purchase.invoice}`],
+      }, ...current]);
+    }
+    setPurchases((current) => current.filter((item) => item.id !== id));
+    setSelectedPurchaseId(null);
+    setView("list");
+  };
+
+  const editPurchase = (purchase: Purchase) => {
+    setEditingPurchaseId(purchase.id);
+    setSelectedPurchaseId(purchase.id);
+    setWarehouseId(purchase.warehouseId);
+    setVendor(purchase.vendor);
+    setNewVendor("");
+    setInvoice(purchase.invoice);
+    setPurchasedAt(purchase.purchasedAt);
+    setLines(purchase.items.map((item) => {
+      const product = products.find((entry) => entry.id === item.productId);
+      const variation = product?.variations.find((entry) => entry.preset === item.variation && entry.unit === item.unit);
+      const categoryExists = categories.includes(item.category);
+      return {
+        id: `${Date.now()}-${Math.random()}`,
+        productId: product?.id || "",
+        query: item.productName,
+        isNewProduct: !product,
+        category: product?.category || (categoryExists ? item.category : "__new_category"),
+        customCategory: product ? "" : categoryExists ? "" : item.category,
+        variationId: variation?.id || "",
+        newVariation: !variation,
+        variationName: item.variation,
+        unit: item.unit,
+        price: String(item.price),
+        quantity: String(item.quantity),
+      };
+    }));
+    setError("");
+    setView("form");
   };
 
   const addFirstLine = () => setLines((current) => [...current, createLine()]);
+  const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
+  const selectedPurchaseLogs = selectedPurchaseId
+    ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
+    : purchaseLogs;
 
   return (
     <section>
@@ -321,9 +417,14 @@ export default function InventoryPurchases({
                 Purchases are saved as pending for administrator review and do not change stock yet.
               </p>
             </div>
-            <Button onClick={resetForm} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400">
-              <Plus className="mr-2 h-4 w-4" /> Add Purchase
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => { setSelectedPurchaseId(null); setView("logs"); }} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                <History className="mr-2 h-4 w-4" /> Log
+              </Button>
+              <Button onClick={resetForm} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400">
+                <Plus className="mr-2 h-4 w-4" /> Add Purchase
+              </Button>
+            </div>
           </div>
 
           {purchases.length ? (
@@ -344,8 +445,12 @@ export default function InventoryPurchases({
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
                     {purchases.map((purchase) => (
-                      <tr key={purchase.id} className="text-slate-200">
-                        <td className="px-4 py-4 font-medium text-white">{purchase.invoice}</td>
+                      <tr key={purchase.id} className="text-slate-200 hover:bg-slate-800/40">
+                        <td className="px-4 py-4 font-medium text-white">
+                          <button type="button" onClick={() => { setSelectedPurchaseId(purchase.id); setView("detail"); }} className="text-left hover:text-cyan-300 focus-visible:outline-none focus-visible:underline" aria-label={`Open purchase ${purchase.invoice}`}>
+                            {purchase.invoice}
+                          </button>
+                        </td>
                         <td className="whitespace-nowrap px-4 py-4 text-slate-300">
                           {new Date(purchase.purchasedAt).toLocaleString()}
                         </td>
@@ -358,17 +463,18 @@ export default function InventoryPurchases({
                         <td className="px-4 py-4">
                           <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300">{purchase.status}</span>
                         </td>
-                        <td className="px-4 py-4 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => deletePurchase(purchase.id)}
-                            className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"
-                            aria-label={`Delete purchase ${purchase.invoice}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                        <td className="px-4 py-4 text-right" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex justify-end gap-1">
+                            <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedPurchaseId(purchase.id); setView("logs"); }} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white" aria-label={`View log for purchase ${purchase.invoice}`}>
+                              <History className="h-4 w-4" />
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => deletePurchase(purchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white" aria-label={`Delete purchase ${purchase.invoice}`}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -391,6 +497,60 @@ export default function InventoryPurchases({
             </div>
           )}
         </>
+      ) : view === "detail" && selectedPurchase ? (
+        <section>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+            <div className="flex items-center gap-3">
+              <Button type="button" variant="ghost" size="icon" onClick={() => setView("list")} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back to purchases"><ArrowLeft className="h-5 w-5" /></Button>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Purchase order</p>
+                <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Invoice {selectedPurchase.invoice}</h1>
+                <p className="mt-1 text-sm text-slate-400">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setView("logs")} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"><History className="mr-2 h-4 w-4" /> Log</Button>
+              <Button type="button" variant="outline" onClick={() => editPurchase(selectedPurchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Pencil className="mr-2 h-4 w-4" /> Edit</Button>
+              <Button type="button" variant="outline" onClick={() => deletePurchase(selectedPurchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
+            </div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+              <h2 className="mb-4 font-semibold text-white">Purchase details</h2>
+              <dl className="grid grid-cols-2 gap-4 text-sm">
+                <div><dt className="text-slate-400">Invoice</dt><dd className="mt-1 font-medium text-white">{selectedPurchase.invoice}</dd></div>
+                <div><dt className="text-slate-400">Status</dt><dd className="mt-1 text-amber-300">{selectedPurchase.status}</dd></div>
+                <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
+                <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+              <h2 className="mb-4 font-semibold text-white">Order summary</h2>
+              <p className="text-sm text-slate-400">{selectedPurchase.items.length} item{selectedPurchase.items.length === 1 ? "" : "s"}</p>
+              <p className="mt-2 text-2xl font-bold text-white">{formatAmount(selectedPurchase.total)}</p>
+              <p className="mt-2 text-xs text-slate-400">Purchase is pending administrator review; stock has not changed.</p>
+            </div>
+          </div>
+          <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
+            <div className="border-b border-slate-700 px-5 py-4"><h2 className="font-semibold text-white">Items</h2></div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-4 py-3">Product</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Variation</th><th className="px-4 py-3">Unit</th><th className="px-4 py-3 text-right">Price</th><th className="px-4 py-3 text-right">Qty</th><th className="px-4 py-3 text-right">Total</th></tr></thead>
+                <tbody className="divide-y divide-slate-700/80">{selectedPurchase.items.map((item, index) => <tr key={`${item.productId}-${item.variation}-${index}`} className="text-slate-200"><td className="px-4 py-3 font-medium text-white">{item.productName}</td><td className="px-4 py-3">{item.category}</td><td className="px-4 py-3">{item.variation}</td><td className="px-4 py-3">{item.unit}</td><td className="px-4 py-3 text-right">{formatAmount(item.price)}</td><td className="px-4 py-3 text-right">{item.quantity}</td><td className="px-4 py-3 text-right font-semibold">{formatAmount(item.total)}</td></tr>)}</tbody>
+                <tfoot className="border-t border-slate-700"><tr><td colSpan={6} className="px-4 py-4 text-right font-semibold text-slate-300">Grand total</td><td className="px-4 py-4 text-right font-bold text-white">{formatAmount(selectedPurchase.total)}</td></tr></tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+      ) : view === "logs" ? (
+        <section>
+          <div className="mb-5 flex items-center gap-3 sm:mb-6">
+            <Button type="button" variant="ghost" size="icon" onClick={() => setView(selectedPurchase ? "detail" : "list")} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back"><ArrowLeft className="h-5 w-5" /></Button>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Purchase history</p><h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{selectedPurchase ? `Invoice ${selectedPurchase.invoice} log` : "Purchase log"}</h1></div>
+          </div>
+          {selectedPurchaseLogs.length ? <div className="space-y-3">{selectedPurchaseLogs.map((log) => <article key={log.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold capitalize text-white">{log.action}</p><time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time></div><p className="mt-1 text-sm text-slate-400">By {log.actor}</p><ul className="mt-3 space-y-1 text-sm text-slate-200">{log.summary.map((item) => <li key={item}>{item}</li>)}</ul></article>)}</div> : <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-8 text-center text-slate-400">No activity recorded for this purchase yet.</div>}
+        </section>
       ) : (
         <>
           <div className="mb-5 flex items-center gap-3 sm:mb-6">
@@ -398,7 +558,7 @@ export default function InventoryPurchases({
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => setView("list")}
+              onClick={() => setView(editingPurchaseId ? "detail" : "list")}
               className="text-slate-300 hover:bg-slate-800 hover:text-white"
               aria-label="Back to purchases"
             >
@@ -406,7 +566,7 @@ export default function InventoryPurchases({
             </Button>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Stock in</p>
-              <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Add Purchase</h1>
+              <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{editingPurchaseId ? "Edit Purchase" : "Add Purchase"}</h1>
               <p className="mt-1 text-sm text-slate-400">Record items received from a vendor.</p>
             </div>
           </div>
@@ -492,7 +652,6 @@ export default function InventoryPurchases({
                   <div className="space-y-2">
                     {lines.map((line) => {
                       const product = products.find((item) => item.id === line.productId);
-                      const selectedVariation = product?.variations.find((item) => item.id === line.variationId);
                       const suggestions = products.filter((item) =>
                         item.name.toLowerCase().includes(line.query.trim().toLowerCase()),
                       ).slice(0, 8);
@@ -608,8 +767,8 @@ export default function InventoryPurchases({
 
             {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
             <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
-              <Button type="button" variant="outline" onClick={() => setView("list")} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">Cancel</Button>
-              <Button type="submit" className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><Plus className="mr-2 h-4 w-4" /> Save Purchase</Button>
+              <Button type="button" variant="outline" onClick={() => setView(editingPurchaseId ? "detail" : "list")} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">Cancel</Button>
+              <Button type="submit" className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><Plus className="mr-2 h-4 w-4" /> {editingPurchaseId ? "Save Changes" : "Save Purchase"}</Button>
             </div>
           </form>
         </>
