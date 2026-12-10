@@ -25,6 +25,8 @@ import {
   Store,
   X,
 } from "lucide-react";
+import type { DateRange } from "react-day-picker";
+import { InventoryDateRangePicker, dateRangeKeys } from "@/components/inventory-date-range-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
@@ -118,9 +120,9 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
 
   useEffect(() => {
     (async () => {
@@ -215,7 +217,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
     );
   };
 
-  const filtersActive = Boolean(fromDate || toDate || selectedCategories.length);
+  const filtersActive = Boolean(dateRange?.from || dateRange?.to || selectedCategories.length);
   const categoryLabel =
     selectedCategories.length === 0
       ? "All categories"
@@ -237,14 +239,10 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
 
       <div className="mb-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-xl backdrop-blur-sm">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
-            From
-            <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} className={dateInputClass} aria-label="Start date" />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
-            To
-            <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} className={dateInputClass} aria-label="End date" />
-          </label>
+          <div className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            <span>Date range</span>
+            <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
+          </div>
           <div className="flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400">
             Categories
             <Popover>
@@ -281,8 +279,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
             <button
               type="button"
               onClick={() => {
-                setFromDate("");
-                setToDate("");
+                setDateRange(undefined);
                 setSelectedCategories([]);
               }}
               className="inline-flex h-10 items-center gap-1 rounded-md px-3 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
