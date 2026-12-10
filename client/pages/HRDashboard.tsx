@@ -3046,7 +3046,7 @@ Generated on: ${new Date().toLocaleString()}
                                 {employee.joiningDate && (
                                   <div className="flex items-center space-x-2">
                                     <CalendarDays className="h-3 w-3 flex-shrink-0" />
-                                    <span>Joined: {employee.joiningDate}</span>
+                                    <span>Joined: {employee.joiningDate.split("-").reverse().join("/")}</span>
                                   </div>
                                 )}
                                 {employee.salary && (
