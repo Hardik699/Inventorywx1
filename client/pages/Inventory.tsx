@@ -291,38 +291,48 @@ export default function Inventory() {
     ? products.find((product) => product.id === logProductId)
     : null;
 
-  const getChangedFields = (before: Product, after: Product) => {
-    const changedFields = [
-      before.name !== after.name ? "Name" : null,
-      before.category !== after.category ? "Category" : null,
-      JSON.stringify(before.variations.map(({ preset, unit, price }) => ({ preset, unit, price }))) !==
-      JSON.stringify(after.variations.map(({ preset, unit, price }) => ({ preset, unit, price })))
-        ? "Variations / price"
-        : null,
-    ].filter((field): field is string => field !== null);
-    return changedFields.length ? changedFields.join(", ") : "No product details changed";
-  };
+  const getLogChanges = (log: ProductLog) => {
+    if (log.action === "created") {
+      return [`Product added: ${log.after?.name || log.productId}`];
+    }
+    if (log.action === "deleted") {
+      return [`Product deleted: ${log.before?.name || log.productId}`];
+    }
+    if (!log.before || !log.after) return ["Product updated"];
 
-  const renderProductSnapshot = (product: Product) => (
-    <div className="mt-3 space-y-2 text-sm">
-      <p><span className="text-slate-400">Name:</span> <span className="text-white">{product.name}</span></p>
-      <p><span className="text-slate-400">Category:</span> <span className="text-white">{product.category}</span></p>
-      <div>
-        <p className="mb-1 text-slate-400">Variations &amp; price</p>
-        {product.variations.length ? (
-          <div className="flex flex-wrap gap-2">
-            {product.variations.map((variation) => (
-              <span key={variation.id} className="rounded-full border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs text-slate-200">
-                {variation.preset} / {variation.unit} · Price: {variation.price || "—"}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-slate-500">No variations</p>
-        )}
-      </div>
-    </div>
-  );
+    const changes: string[] = [];
+    if (log.before.name !== log.after.name) {
+      changes.push(`Name: ${log.before.name} → ${log.after.name}`);
+    }
+    if (log.before.category !== log.after.category) {
+      changes.push(`Category: ${log.before.category} → ${log.after.category}`);
+    }
+
+    log.before.variations.forEach((before) => {
+      const after = log.after?.variations.find((variation) => variation.id === before.id);
+      const beforeLabel = `${before.preset} / ${before.unit}`;
+      if (!after) {
+        changes.push(`${beforeLabel} removed · Price: ${before.price}`);
+        return;
+      }
+      const afterLabel = `${after.preset} / ${after.unit}`;
+      if (before.price !== after.price) {
+        changes.push(
+          `${beforeLabel === afterLabel ? afterLabel : `${beforeLabel} → ${afterLabel}`}: ${before.price} → ${after.price}`,
+        );
+      } else if (beforeLabel !== afterLabel) {
+        changes.push(`${beforeLabel} → ${afterLabel}`);
+      }
+    });
+
+    log.after.variations.forEach((after) => {
+      if (!log.before?.variations.some((variation) => variation.id === after.id)) {
+        changes.push(`Added ${after.preset} / ${after.unit} · Price: ${after.price}`);
+      }
+    });
+
+    return changes.length ? changes : ["No product details changed"];
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
@@ -516,33 +526,15 @@ export default function Inventory() {
                             </span>
                             <span className="font-mono text-sm text-cyan-300">{log.productId}</span>
                           </div>
-                          <div className="flex flex-col items-end gap-1">
-                            <time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time>
-                            <span className="text-xs text-slate-300">By {log.actor || "Unknown user"}</span>
-                          </div>
+                          <time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time>
                         </div>
-                        {log.action === "updated" && log.before && log.after ? (
-                          <div className="grid gap-4 pt-4 md:grid-cols-2">
-                            <div className="rounded-lg border border-slate-700 bg-slate-950/30 p-3 sm:p-4">
-                              <p className="mb-3 text-xs text-amber-300">
-                                Changed: {getChangedFields(log.before, log.after)}
-                              </p>
-                              <h2 className="text-sm font-semibold text-slate-300">Before</h2>
-                              {renderProductSnapshot(log.before)}
-                            </div>
-                            <div className="rounded-lg border border-cyan-800/60 bg-cyan-950/20 p-3 sm:p-4">
-                              <h2 className="text-sm font-semibold text-cyan-300">After</h2>
-                              {renderProductSnapshot(log.after)}
-                            </div>
-                          </div>
-                        ) : (log.after || log.before) ? (
-                          <div className="pt-4">
-                            <p className="mb-3 text-xs text-amber-300">
-                              {log.action === "created" ? "Added product details" : "Removed product details"}
+                        <div className="space-y-1.5 pt-3">
+                          {getLogChanges(log).map((change, index) => (
+                            <p key={`${log.id}-${index}`} className="break-words text-sm text-slate-200">
+                              {change} <span className="text-slate-400">· By {log.actor || "Unknown user"}</span>
                             </p>
-                            {renderProductSnapshot((log.after || log.before)!)}
-                          </div>
-                        ) : null}
+                          ))}
+                        </div>
                       </article>
                     ))}
                   </div>
