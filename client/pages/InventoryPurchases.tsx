@@ -369,6 +369,18 @@ export default function InventoryPurchases({
       };
     });
 
+    const seenPairs = new Set<string>();
+    const duplicate = items.find((item) => {
+      const key = `${item.productId}::${item.variation.trim().toLowerCase()}`;
+      if (seenPairs.has(key)) return true;
+      seenPairs.add(key);
+      return false;
+    });
+    if (duplicate) {
+      setError(`${duplicate.productName} (${duplicate.variation}) is already in this purchase. Change its quantity instead of adding it twice.`);
+      return;
+    }
+
     const payload = {
       warehouseId: warehouse.id,
       warehouseName: warehouse.name,
