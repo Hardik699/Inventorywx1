@@ -29,6 +29,16 @@ type TransferRecord = {
   totalQuantity: number;
 };
 
+type StockBalance = {
+  productName: string;
+  variation: string;
+  unit: string;
+  warehouseName: string;
+  quantity: number;
+};
+
+const LOW_STOCK_LIMIT = 3;
+
 type ApprovalItem = {
   key: string;
   kind: ApprovalKind;
@@ -133,18 +143,21 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
   const [actionError, setActionError] = useState("");
   const [busyKey, setBusyKey] = useState("");
   const [viewingClosing, setViewingClosing] = useState<ClosingStockRecord | null>(null);
+  const [lowStock, setLowStock] = useState<StockBalance[]>([]);
   const canDecide = ["admin", "it", "hr"].includes(localStorage.getItem("userRole") || "");
 
   const loadApprovals = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      const [purchases, closings, transfers] = await Promise.all([
+      const [purchases, closings, transfers, stock] = await Promise.all([
         fetchRecords<PurchaseRecord>(kindPath.purchase),
         fetchRecords<ClosingStockRecord>(kindPath.closing),
         fetchRecords<TransferRecord>(kindPath.transfer),
+        fetchRecords<StockBalance>("/api/inventory/purchases/stock"),
       ]);
       setItems(buildItems(purchases, closings, transfers));
+      setLowStock(stock.filter((balance) => balance.quantity < LOW_STOCK_LIMIT).sort((a, b) => a.quantity - b.quantity));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load approvals.");
     } finally {
@@ -202,6 +215,23 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
         <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {actionError}
         </p>
+      )}
+
+      {!loading && lowStock.length > 0 && (
+        <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
+          <p className="font-semibold text-amber-300">Low stock: {lowStock.length} item{lowStock.length === 1 ? "" : "s"} below {LOW_STOCK_LIMIT}</p>
+          <ul className="mt-3 divide-y divide-amber-500/20 text-sm">
+            {lowStock.map((balance) => (
+              <li key={`${balance.warehouseName}-${balance.productName}-${balance.variation}-${balance.unit}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-slate-200">
+                <span>
+                  {balance.productName} · {balance.variation || "—"} · {balance.unit || "—"}
+                  <span className="text-slate-400"> · {balance.warehouseName}</span>
+                </span>
+                <span className="font-mono font-semibold text-amber-300">{balance.quantity}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {loading && <p className="py-12 text-center text-sm text-slate-500">Loading approvals...</p>}
