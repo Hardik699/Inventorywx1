@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Scale } from "lucide-react";
 import { VariationWarehouseCard, type VariationWarehouse } from "@/components/inventory-variation-card";
+import { VariationTable } from "@/components/inventory-variation-table";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+
+const fieldClass =
+  "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 sm:w-72";
 
 export default function InventoryVariationReport() {
   const [warehouses, setWarehouses] = useState<VariationWarehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [warehouseFilter, setWarehouseFilter] = useState("");
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -31,6 +36,11 @@ export default function InventoryVariationReport() {
     loadReport();
   }, [loadReport]);
 
+  const visibleWarehouses = useMemo(
+    () => (warehouseFilter ? warehouses.filter((warehouse) => warehouse.warehouseId === warehouseFilter) : warehouses),
+    [warehouses, warehouseFilter],
+  );
+
   return (
     <section>
       <div className="mb-5 sm:mb-6">
@@ -45,7 +55,24 @@ export default function InventoryVariationReport() {
         </p>
       )}
 
-      {warehouses.map((warehouse) => (
+      {warehouses.length > 0 && (
+        <div className="mb-6 space-y-4">
+          <label className="block space-y-2 text-sm font-medium text-slate-300">
+            Warehouse
+            <select value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)} className={fieldClass}>
+              <option value="">All warehouses</option>
+              {warehouses.map((warehouse) => (
+                <option key={warehouse.warehouseId} value={warehouse.warehouseId}>
+                  {warehouse.warehouseName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <VariationTable warehouses={visibleWarehouses} />
+        </div>
+      )}
+
+      {visibleWarehouses.map((warehouse) => (
         <VariationWarehouseCard key={warehouse.warehouseId} warehouse={warehouse} />
       ))}
 

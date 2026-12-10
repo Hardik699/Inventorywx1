@@ -11,6 +11,7 @@ export type VariationClosingLine = {
 };
 
 export type VariationRow = {
+  productId: string;
   productName: string;
   category: string;
   variation: string;
@@ -21,6 +22,9 @@ export type VariationRow = {
   transferOut: number;
   expected: number;
   live: number;
+  variationId: string;
+  price: string;
+  lastMovedAt: string | null;
 };
 
 export type VariationWarehouse = {
@@ -37,9 +41,9 @@ export type VariationWarehouse = {
   variations: VariationRow[];
 };
 
-const formatQuantity = (value: number) => Number(value.toFixed(3)).toLocaleString("en-IN");
+export const formatQuantity = (value: number) => Number(value.toFixed(3)).toLocaleString("en-IN");
 
-const formatDifference = (value: number) => {
+export const formatDifference = (value: number) => {
   if (value > 0) return <span className="font-mono text-emerald-300">+{formatQuantity(value)}</span>;
   if (value < 0) return <span className="font-mono text-red-300">{formatQuantity(value)}</span>;
   return <span className="font-mono text-slate-500">0</span>;
