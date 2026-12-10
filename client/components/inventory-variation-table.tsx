@@ -54,15 +54,12 @@ export function VariationTable({ warehouses }: Props) {
   return (
     <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-left text-sm">
+        <table className="w-full min-w-[520px] text-left text-sm">
           <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
             <tr>
               <th className="px-4 py-3">Variation ID</th>
-              <th className="px-4 py-3">Product</th>
-              <th className="px-4 py-3">Variation</th>
+              <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Warehouse</th>
-              <th className="px-4 py-3">Last movement</th>
-              <th className="px-4 py-3 text-right">Live stock</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/80">
@@ -75,15 +72,12 @@ export function VariationTable({ warehouses }: Props) {
                     className="cursor-pointer text-slate-200 hover:bg-slate-800/40"
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-cyan-300">{row.variationId || "—"}</td>
-                    <td className="px-4 py-3 font-medium text-white">{row.productName}</td>
-                    <td className="px-4 py-3">{row.variation || "—"} {row.unit}</td>
-                    <td className="px-4 py-3 text-slate-300">{row.warehouseName}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-300">{formatDate(row.lastMovedAt)}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-white">{formatQuantity(row.live)}</td>
+                    <td className="px-4 py-3 text-slate-300">{row.warehouseName}</td>
                   </tr>
                   {isOpen && (
                     <tr className="bg-slate-950/40">
-                      <td colSpan={6} className="px-4 py-4">
+                      <td colSpan={3} className="px-4 py-4">
                         <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
                           <DetailItem label="Variation ID">{row.variationId || "—"}</DetailItem>
                           <DetailItem label="Product">{row.productName}</DetailItem>
