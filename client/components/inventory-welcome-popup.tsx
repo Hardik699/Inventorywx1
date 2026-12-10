@@ -86,7 +86,7 @@ export default function InventoryWelcomePopup({ onNavigate }: Props) {
     tasks.push({
       key: "low-stock",
       icon: Package,
-      text: `${summary.lowStock} item${summary.lowStock === 1 ? " is" : "s are"} below ${LOW_STOCK_LIMIT} in stock. Please check and restock.`,
+      text: `${summary.lowStock} item${summary.lowStock === 1 ? " has" : "s have"} Qty below ${LOW_STOCK_LIMIT}. Please check and restock.`,
       action: "View low stock",
       view: "notifications",
     });
