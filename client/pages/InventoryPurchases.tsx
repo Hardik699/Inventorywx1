@@ -167,9 +167,8 @@ export default function InventoryPurchases({
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState(true);
   const [savingPurchase, setSavingPurchase] = useState(false);
-  const [vendors, setVendors] = useState<string[]>(() =>
-    readStored<string[]>(vendorStorageKey, []),
-  );
+  const [vendors, setVendors] = useState<string[]>([]);
+  const [vendorsLoaded, setVendorsLoaded] = useState(false);
   const [view, setView] = useState<"list" | "form" | "detail" | "logs">("list");
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
@@ -183,8 +182,35 @@ export default function InventoryPurchases({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(vendorStorageKey, JSON.stringify(vendors));
-  }, [vendors]);
+    let cancelled = false;
+    const loadVendors = async () => {
+      try {
+        const response = await fetch("/api/inventory/catalog");
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || "Could not load vendors.");
+        if (cancelled) return;
+        const legacyVendors = readStored<string[]>(vendorStorageKey, []);
+        const saved: string[] = result.data.vendors;
+        setVendors(saved.length ? saved : legacyVendors);
+        setVendorsLoaded(true);
+      } catch (requestError) {
+        console.error(requestError);
+      }
+    };
+    void loadVendors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!vendorsLoaded) return;
+    void fetch("/api/inventory/catalog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vendors }),
+    });
+  }, [vendorsLoaded, vendors]);
 
   const loadPurchases = async () => {
     setLoadingPurchases(true);

@@ -32,6 +32,7 @@ import * as helpdeskRoutes from "./routes/helpdesk";
 import * as helpdeskMonitor from "./routes/helpdesk-monitor";
 import { startEmailMonitoring } from "./services/imapMonitor";
 import { inventoryPurchasesRouter } from "./routes/inventory-purchases";
+import { inventoryCatalogRouter } from "./routes/inventory-catalog";
 
 export function createServer() {
   const app = express();
@@ -73,6 +74,7 @@ export function createServer() {
   // Example API routes
   app.use("/api/auth", authRouter);
   app.use("/api/inventory/purchases", inventoryPurchasesRouter);
+  app.use("/api/inventory/catalog", inventoryCatalogRouter);
   app.get("/api/ping", (_req, res) => {
     const ping = process.env.PING_MESSAGE ?? "ping";
     res.json({ message: ping });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
@@ -72,13 +72,20 @@ type ProductLog = {
   after: Product | null;
 };
 
+type CatalogData = {
+  products: Product[];
+  warehouses: Warehouse[];
+  categories: string[];
+  vendors: string[];
+  variationOptions: string[];
+  unitOptions: string[];
+};
+
 type OptionType = "categories" | "variations" | "units";
 
 const productStorageKey = "inventory-products";
 const warehouseStorageKey = "inventory-warehouses";
 const categoryStorageKey = "inventory-categories";
-const variationOptionStorageKey = "inventory-variation-options";
-const unitOptionStorageKey = "inventory-unit-options";
 const productLogStorageKey = "inventory-product-logs";
 const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
@@ -127,22 +134,12 @@ function newVariation(
 }
 
 export default function Inventory() {
-  const [products, setProducts] = useState<Product[]>(() =>
-    readStored<Product[]>(productStorageKey, []),
-  );
-  const [warehouses, setWarehouses] = useState<Warehouse[]>(() =>
-    readStored<Warehouse[]>(warehouseStorageKey, []),
-  );
+  const [products, setProducts] = useState<Product[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
-  const [categories, setCategories] = useState<string[]>(() =>
-    readStored<string[]>(categoryStorageKey, []),
-  );
-  const [variationOptions, setVariationOptions] = useState<string[]>(() =>
-    readStored<string[]>(variationOptionStorageKey, defaultVariations),
-  );
-  const [unitOptions, setUnitOptions] = useState<string[]>(() =>
-    readStored<string[]>(unitOptionStorageKey, defaultUnits),
-  );
+  const [categories, setCategories] = useState<string[]>([]);
+  const [variationOptions, setVariationOptions] = useState<string[]>(defaultVariations);
+  const [unitOptions, setUnitOptions] = useState<string[]>(defaultUnits);
   const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
     categories: "",
     variations: "",
@@ -154,9 +151,9 @@ export default function Inventory() {
     text: string;
   } | null>(null);
   const [optionError, setOptionError] = useState("");
-  const [logs, setLogs] = useState<ProductLog[]>(() =>
-    readStored<ProductLog[]>(productLogStorageKey, []),
-  );
+  const [logs, setLogs] = useState<ProductLog[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const persistedLogIds = useRef<Set<string>>(new Set());
   const [view, setView] = useState<
     | "products"
     | "live-stock"
@@ -190,34 +187,65 @@ export default function Inventory() {
   );
 
   useEffect(() => {
-    localStorage.setItem(productStorageKey, JSON.stringify(products));
-  }, [products]);
+    let cancelled = false;
+    const loadCatalog = async () => {
+      try {
+        const [catalogResponse, logsResponse] = await Promise.all([
+          fetch("/api/inventory/catalog"),
+          fetch("/api/inventory/catalog/logs"),
+        ]);
+        const catalogResult = await catalogResponse.json();
+        const logsResult = await logsResponse.json();
+        if (!catalogResponse.ok || !catalogResult.success || !logsResponse.ok || !logsResult.success) {
+          throw new Error(catalogResult.error || logsResult.error || "Could not load inventory data.");
+        }
+        if (cancelled) return;
+
+        const saved = catalogResult.data as CatalogData;
+        const savedLogs = logsResult.data as ProductLog[];
+        const isEmpty = !saved.products.length && !saved.warehouses.length && !saved.categories.length && !savedLogs.length;
+        persistedLogIds.current = new Set(savedLogs.map((log) => log.id));
+        setProducts(isEmpty ? readStored<Product[]>(productStorageKey, []) : saved.products);
+        setWarehouses(isEmpty ? readStored<Warehouse[]>(warehouseStorageKey, []) : saved.warehouses);
+        setCategories(isEmpty ? readStored<string[]>(categoryStorageKey, []) : saved.categories);
+        setVariationOptions(saved.variationOptions);
+        setUnitOptions(saved.unitOptions);
+        setLogs(isEmpty ? readStored<ProductLog[]>(productLogStorageKey, []) : savedLogs);
+        setCatalogLoaded(true);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    void loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem(warehouseStorageKey, JSON.stringify(warehouses));
-  }, [warehouses]);
+    if (!catalogLoaded) return;
+    void fetch("/api/inventory/catalog", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ products, warehouses, categories, variationOptions, unitOptions }),
+    });
+  }, [catalogLoaded, products, warehouses, categories, variationOptions, unitOptions]);
 
   useEffect(() => {
-    localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
-  }, [categories]);
-
-  useEffect(() => {
-    localStorage.setItem(variationOptionStorageKey, JSON.stringify(variationOptions));
-  }, [variationOptions]);
-
-  useEffect(() => {
-    localStorage.setItem(unitOptionStorageKey, JSON.stringify(unitOptions));
-  }, [unitOptions]);
-
-  useEffect(() => {
-    localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
-  }, [logs]);
+    if (!catalogLoaded) return;
+    const unsaved = logs.filter((log) => !persistedLogIds.current.has(log.id));
+    if (!unsaved.length) return;
+    unsaved.forEach((log) => persistedLogIds.current.add(log.id));
+    void fetch("/api/inventory/catalog/logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ logs: unsaved }),
+    });
+  }, [catalogLoaded, logs]);
 
   const refreshStock = async () => {
     try {
-      const response = await fetch("/api/inventory/purchases/stock", {
-        headers: { Authorization: `Bearer ${localStorage.getItem("authToken") || ""}` },
-      });
+      const response = await fetch("/api/inventory/purchases/stock");
       const result = await response.json();
       if (response.ok && result.success) setStockBalances(result.data);
     } catch {
