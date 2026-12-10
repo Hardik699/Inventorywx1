@@ -93,6 +93,16 @@ const updateClosingStock: RequestHandler = async (req, res) => {
   }
 };
 
+const deleteClosingStock: RequestHandler = async (req, res) => {
+  try {
+    const result = await InventoryClosingStock.deleteOne({ closingId: req.params.id, status: { $ne: "Approved" } });
+    if (!result.deletedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not delete closing stock." });
+  }
+};
+
 const approveClosingStock: RequestHandler = async (req, res) => {
   const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
   if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve closing stock." });
@@ -111,6 +121,7 @@ const approveClosingStock: RequestHandler = async (req, res) => {
 router.get("/", listClosingStock);
 router.post("/", createClosingStock);
 router.put("/:id", updateClosingStock);
+router.delete("/:id", deleteClosingStock);
 router.post("/:id/approve", approveClosingStock);
 
 export { router as inventoryClosingStockRouter };
