@@ -144,79 +144,46 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
 
       <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
               <tr>
                 <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Transfer ID</th>
+                <th className="px-4 py-3">Closing ID</th>
                 <th className="px-4 py-3">Warehouse</th>
-                <th className="px-4 py-3">Product</th>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Variation</th>
-                <th className="px-4 py-3 text-right">System Qty</th>
-                <th className="px-4 py-3 text-right">Counted Qty</th>
-                <th className="px-4 py-3 text-right">Difference</th>
+                <th className="px-4 py-3">Recorded By</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/80">
-              {recordPager.pageItems.map((record) =>
-                record.lines.map((line, index) => {
-                  const difference = line.countedQuantity - line.systemQuantity;
-                  return (
-                    <tr key={`${record.id}-${index}`} className="text-slate-200">
-                      {index === 0 && (
-                        <>
-                          <td rowSpan={record.lines.length} className="px-4 py-3 align-top">
-                            {new Date(record.recordedAt).toLocaleString("en-IN")}
-                          </td>
-                          <td rowSpan={record.lines.length} className="px-4 py-3 align-top font-mono text-xs text-cyan-300">
-                            {record.id}
-                          </td>
-                          <td rowSpan={record.lines.length} className="px-4 py-3 align-top">
-                            {record.warehouseName}
-                          </td>
-                        </>
+              {recordPager.pageItems.map((record) => (
+                <tr key={record.id} className="text-slate-200">
+                  <td className="px-4 py-3">{new Date(record.recordedAt).toLocaleString("en-IN")}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-cyan-300">{record.id}</td>
+                  <td className="px-4 py-3">{record.warehouseName}</td>
+                  <td className="px-4 py-3">{record.recordedBy || "—"}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div>
+                        <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
+                        {record.status === "Approved" && record.approvedBy && (
+                          <p className="text-xs text-slate-500">by {record.approvedBy}</p>
+                        )}
+                      </div>
+                      {record.status !== "Approved" && isAdmin && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={approvingId === record.id}
+                          onClick={() => approveRecord(record.id)}
+                          className="bg-emerald-600 text-white hover:bg-emerald-500"
+                        >
+                          {approvingId === record.id ? "Approving..." : "Approve"}
+                        </Button>
                       )}
-                      <td className="px-4 py-3">{line.productName}</td>
-                      <td className="px-4 py-3 text-slate-400">{line.category || "—"}</td>
-                      <td className="px-4 py-3 text-slate-400">{line.variation || "—"}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{line.systemQuantity}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{line.countedQuantity}</td>
-                      <td
-                        className={`px-4 py-3 text-right tabular-nums ${
-                          difference === 0 ? "text-slate-400" : difference > 0 ? "text-emerald-300" : "text-red-300"
-                        }`}
-                      >
-                        {difference > 0 ? `+${difference}` : difference}
-                      </td>
-                      {index === 0 && (
-                        <td rowSpan={record.lines.length} className="px-4 py-3 align-top">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <div>
-                              <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
-                              {record.status === "Approved" && record.approvedBy && (
-                                <p className="text-xs text-slate-500">by {record.approvedBy}</p>
-                              )}
-                            </div>
-                            {record.status !== "Approved" && isAdmin && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={approvingId === record.id}
-                                onClick={() => approveRecord(record.id)}
-                                className="bg-emerald-600 text-white hover:bg-emerald-500"
-                              >
-                                {approvingId === record.id ? "Approving..." : "Approve"}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                }),
-              )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
