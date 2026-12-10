@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { InventoryTransfer } from "../models/InventoryTransfer";
+import { InventoryCounter } from "../models/InventoryCounter";
 import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 import { balanceKey, computeStockBalances } from "../lib/inventory-stock";
 
@@ -20,7 +21,6 @@ const lineSchema = z.object({
   gramWeight: z.number().min(0),
 });
 const transferSchema = z.object({
-  challanNumber: z.string().trim().min(1),
   fromWarehouseId: z.string().min(1),
   fromWarehouseName: z.string().min(1),
   toWarehouseId: z.string().min(1),
@@ -30,6 +30,16 @@ const transferSchema = z.object({
 });
 
 const roundWeight = (value: number) => Math.round(value * 1000) / 1000;
+
+async function nextTransferId() {
+  const year = new Date().getFullYear();
+  const counter = await InventoryCounter.findOneAndUpdate(
+    { key: `transfer-${year}` },
+    { $inc: { sequence: 1 } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  return `ST-${year}-${String(counter.sequence).padStart(5, "0")}`;
+}
 
 const listTransfers: RequestHandler = async (_req, res) => {
   try {
@@ -103,7 +113,7 @@ const createTransfer: RequestHandler = async (req, res) => {
 
     const actor = (req as InventoryAuthenticatedRequest).inventoryUsername || "Unknown user";
     await InventoryTransfer.create({
-      challanNumber: transfer.challanNumber,
+      challanNumber: await nextTransferId(),
       fromWarehouseId: transfer.fromWarehouseId,
       fromWarehouseName: transfer.fromWarehouseName,
       toWarehouseId: transfer.toWarehouseId,
@@ -142,7 +152,6 @@ const updateTransfer: RequestHandler = async (req, res) => {
     if ("error" in prepared) return res.status(400).json({ success: false, error: prepared.error });
 
     existing.set({
-      challanNumber: transfer.challanNumber,
       fromWarehouseId: transfer.fromWarehouseId,
       fromWarehouseName: transfer.fromWarehouseName,
       toWarehouseId: transfer.toWarehouseId,

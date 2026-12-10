@@ -26,7 +26,6 @@ type TransferRow = { id: string; productId: string; key: string; qty: string };
 
 type EditableTransfer = {
   id: string;
-  challanNumber: string;
   fromWarehouseId: string;
   toWarehouseId: string;
   transferredAt: string;
@@ -70,7 +69,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, transfer
   const [transferredAt, setTransferredAt] = useState(() =>
     toLocalDateTimeValue(transfer ? new Date(transfer.transferredAt) : new Date()),
   );
-  const [challanNumber, setChallanNumber] = useState(() => transfer?.challanNumber ?? "");
   const [rows, setRows] = useState<TransferRow[]>(() =>
     (transfer?.lines ?? []).map((line) => ({
       id: crypto.randomUUID(),
@@ -116,7 +114,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, transfer
     if (!to) return setError("Select a destination store or warehouse.");
     if (from.id === to.id) return setError("Choose different source and destination locations.");
     if (!transferredAt) return setError("Select the transfer date and time.");
-    if (!challanNumber.trim()) return setError("Enter the transfer ID.");
 
     const lines = rows.flatMap((row) => {
       const stockRow = findStockRow(row.key);
@@ -144,7 +141,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, transfer
           method: transfer ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            challanNumber: challanNumber.trim(),
             fromWarehouseId: from.id,
             fromWarehouseName: from.name,
             toWarehouseId: to.id,
@@ -229,10 +225,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, transfer
             <label className="space-y-2 text-sm font-medium text-slate-300">
               Transfer date & time *
               <input type="datetime-local" value={transferredAt} onChange={(event) => setTransferredAt(event.target.value)} className={fieldClass} />
-            </label>
-            <label className="space-y-2 text-sm font-medium text-slate-300">
-              Transfer ID *
-              <input value={challanNumber} onChange={(event) => setChallanNumber(event.target.value)} placeholder="Enter transfer ID" className={fieldClass} />
             </label>
           </div>
         </div>

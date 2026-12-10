@@ -205,27 +205,16 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
           </p>
         )}
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
-            <h2 className="mb-4 font-semibold text-white">Transfer details</h2>
-            <dl className="grid grid-cols-2 gap-4 text-sm">
-              <DetailItem label="Transfer ID" value={selectedRecord.challanNumber} />
-              <DetailItem label="Status" value={isPending ? "Pending" : "Approved"} />
-              <DetailItem label="From" value={selectedRecord.fromWarehouseName} />
-              <DetailItem label="To" value={selectedRecord.toWarehouseName} />
-              <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
-              <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
-            </dl>
-          </div>
-          <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
-            <h2 className="mb-4 font-semibold text-white">Transfer summary</h2>
-            <p className="text-sm text-slate-400">{selectedRecord.lines.length} item{selectedRecord.lines.length === 1 ? "" : "s"}</p>
-            <p className="mt-2 text-2xl font-bold text-white">{formatQuantity(selectedRecord.totalQuantity)} qty</p>
-            <p className="mt-1 text-sm text-slate-300">Total weight {formatQuantity(selectedRecord.totalWeightKg)} kg</p>
-            <p className="mt-3 text-xs text-slate-400">
-              {isPending ? "This transfer is pending and can still be edited." : "This transfer is approved and can no longer be edited."}
-            </p>
-          </div>
+        <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+          <h2 className="mb-4 font-semibold text-white">Transfer details</h2>
+          <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
+            <DetailItem label="Transfer ID" value={selectedRecord.challanNumber} />
+            <DetailItem label="Status" value={isPending ? "Pending" : "Approved"} />
+            <DetailItem label="From" value={selectedRecord.fromWarehouseName} />
+            <DetailItem label="To" value={selectedRecord.toWarehouseName} />
+            <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
+            <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
+          </dl>
         </div>
 
         <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
