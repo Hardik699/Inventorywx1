@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Check, X } from "lucide-react";
+import { AlertTriangle, Bell, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import InventoryClosingStockDetail, { type ClosingStockRecord } from "@/pages/InventoryClosingStockDetail";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -218,16 +218,34 @@ export default function InventoryNotifications({ onStockChanged }: { onStockChan
       )}
 
       {!loading && lowStock.length > 0 && (
-        <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
-          <p className="font-semibold text-amber-300">Low stock: {lowStock.length} item{lowStock.length === 1 ? "" : "s"} below {LOW_STOCK_LIMIT}</p>
-          <ul className="mt-3 divide-y divide-amber-500/20 text-sm">
+        <div className="mb-5 overflow-hidden rounded-xl border border-amber-500/30 bg-slate-900/60 shadow-lg shadow-amber-500/5">
+          <div className="flex items-center justify-between gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-white">Low stock alert</p>
+                <p className="text-xs text-slate-400">Items with Qty below {LOW_STOCK_LIMIT}</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200">
+              {lowStock.length} item{lowStock.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <ul className="divide-y divide-slate-800">
             {lowStock.map((balance) => (
-              <li key={`${balance.warehouseName}-${balance.productName}-${balance.variation}-${balance.unit}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-slate-200">
-                <span>
-                  {balance.productName} · {balance.variation || "—"} · {balance.unit || "—"}
-                  <span className="text-slate-400"> · {balance.warehouseName}</span>
-                </span>
-                <span className="font-mono font-semibold text-amber-300">{balance.quantity}</span>
+              <li key={`${balance.warehouseName}-${balance.productName}-${balance.variation}-${balance.unit}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-800/50 sm:px-5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-100">{balance.productName}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                    {balance.variation || "—"} · {balance.unit || "—"} · {balance.warehouseName}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5">
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Qty</span>
+                  <span className="font-mono text-sm font-bold text-red-300">{balance.quantity}</span>
+                </div>
               </li>
             ))}
           </ul>
