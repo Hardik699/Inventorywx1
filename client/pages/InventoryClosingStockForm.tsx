@@ -38,12 +38,20 @@ type CountRow = {
   systemQuantity: number;
 };
 type CountEntry = { id: string; productId: string; key: string; qty: string };
+type ExistingClosing = {
+  id: string;
+  warehouseId: string;
+  recordedBy: string;
+  recordedAt: string;
+  lines: { productId: string; variation: string; unit: string; countedQuantity: number }[];
+};
 
 type Props = {
   products: Product[];
   warehouses: Warehouse[];
   stock: StockBalance[];
   defaultRecordedBy: string;
+  existing?: ExistingClosing;
   onBack: () => void;
   onSaved: () => void;
 };
@@ -98,14 +106,24 @@ export default function InventoryClosingStockForm({
   warehouses,
   stock,
   defaultRecordedBy,
+  existing,
   onBack,
   onSaved,
 }: Props) {
-  const [warehouseId, setWarehouseId] = useState("");
-  const [recordedBy, setRecordedBy] = useState(defaultRecordedBy);
-  const [recordedAt, setRecordedAt] = useState(() => toLocalDateTimeValue(new Date()));
-  const [closingId] = useState(createClosingId);
-  const [entries, setEntries] = useState<CountEntry[]>([]);
+  const [warehouseId, setWarehouseId] = useState(existing?.warehouseId ?? "");
+  const [recordedBy, setRecordedBy] = useState(existing?.recordedBy ?? defaultRecordedBy);
+  const [recordedAt, setRecordedAt] = useState(() =>
+    toLocalDateTimeValue(existing ? new Date(existing.recordedAt) : new Date()),
+  );
+  const [closingId] = useState(() => existing?.id ?? createClosingId());
+  const [entries, setEntries] = useState<CountEntry[]>(() =>
+    (existing?.lines ?? []).map((line) => ({
+      id: crypto.randomUUID(),
+      productId: line.productId,
+      key: countKey(line),
+      qty: String(line.countedQuantity),
+    })),
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -159,18 +177,21 @@ export default function InventoryClosingStockForm({
 
     setSaving(true);
     try {
-      const response = await inventoryFetch("/api/inventory/closing-stock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          closingId,
-          warehouseId: warehouse.id,
-          warehouseName: warehouse.name,
-          recordedBy: recordedBy.trim(),
-          recordedAt: new Date(recordedAt).toISOString(),
-          lines,
-        }),
-      });
+      const response = await inventoryFetch(
+        existing ? `/api/inventory/closing-stock/${encodeURIComponent(existing.id)}` : "/api/inventory/closing-stock",
+        {
+          method: existing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            closingId,
+            warehouseId: warehouse.id,
+            warehouseName: warehouse.name,
+            recordedBy: recordedBy.trim(),
+            recordedAt: new Date(recordedAt).toISOString(),
+            lines,
+          }),
+        },
+      );
       if (redirectIfInventorySessionMissing(response)) return;
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) {
@@ -199,7 +220,7 @@ export default function InventoryClosingStockForm({
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory count</p>
-          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Add Closing Stock</h1>
+          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">{existing ? "Edit Closing Stock" : "Add Closing Stock"}</h1>
           <p className="mt-1 text-sm text-slate-400">Record the counted quantity for each product in a warehouse.</p>
         </div>
         <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-right">

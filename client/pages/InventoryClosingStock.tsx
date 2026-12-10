@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
@@ -55,6 +55,7 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<ClosingStockRecord | null>(null);
   const [approvingId, setApprovingId] = useState("");
   const isAdmin = localStorage.getItem("userRole") === "admin";
   const recordPager = usePagination(records);
@@ -102,16 +103,21 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
     }
   }
 
-  if (adding) {
+  if (adding || editingRecord) {
+    const closeForm = () => {
+      setAdding(false);
+      setEditingRecord(null);
+    };
     return (
       <InventoryClosingStockForm
         products={products}
         warehouses={warehouses}
         stock={stock}
         defaultRecordedBy={localStorage.getItem("currentUser")?.trim() || ""}
-        onBack={() => setAdding(false)}
+        existing={editingRecord ?? undefined}
+        onBack={closeForm}
         onSaved={() => {
-          setAdding(false);
+          closeForm();
           loadRecords();
         }}
       />
@@ -169,6 +175,18 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
                           <p className="text-xs text-slate-500">by {record.approvedBy}</p>
                         )}
                       </div>
+                      {record.status !== "Approved" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditingRecord(record)}
+                          aria-label={`Edit closing ${record.id}`}
+                          className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                        >
+                          <Pencil className="mr-2 h-4 w-4" /> Edit
+                        </Button>
+                      )}
                       {record.status !== "Approved" && isAdmin && (
                         <Button
                           type="button"
