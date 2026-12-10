@@ -297,6 +297,7 @@ export default function InventoryClosingStockForm({
                       const countRow = findCountRow(entry.key);
                       const variationOptions = countRows.filter((row) => row.productId === entry.productId);
                       const productRow = countRow ?? variationOptions[0];
+                      const sharedUnit = new Set(variationOptions.map((row) => row.unit)).size === 1 ? variationOptions[0]?.unit : undefined;
                       return (
                         <div key={entry.id} className={`${rowGridClass} rounded-lg border border-slate-700 bg-slate-950/30 p-2`}>
                           <Select
@@ -330,7 +331,7 @@ export default function InventoryClosingStockForm({
                               ))}
                             </SelectContent>
                           </Select>
-                          <Input readOnly value={countRow?.unit || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Unit" />
+                          <Input readOnly value={countRow?.unit || sharedUnit || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Unit" />
                           <Input
                             type="number"
                             min={0}
