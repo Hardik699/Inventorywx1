@@ -57,6 +57,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [storeFilter, setStoreFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const isAdmin = localStorage.getItem("userRole") === "admin";
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -228,7 +229,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-2">
-                      {record.status === "Pending" && (
+                      {record.status === "Pending" && isAdmin && (
                         <button
                           type="button"
                           onClick={() => handleComplete(record)}
