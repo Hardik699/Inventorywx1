@@ -115,7 +115,8 @@ const getVariationReport: RequestHandler = async (_req, res) => {
     });
 
     res.json({ success: true, data });
-  } catch {
+  } catch (error) {
+    console.error("Variation report failed", error);
     res.status(500).json({ success: false, error: "Could not load variation report." });
   }
 };
