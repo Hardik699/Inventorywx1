@@ -4,6 +4,7 @@ import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { nextVariationId } from "@/lib/inventory-variation";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
@@ -374,7 +375,7 @@ export default function InventoryPurchases({
       );
       if (!variation) {
         variation = {
-          id: `${Date.now()}-${Math.random()}`,
+          id: nextVariationId(stagedProducts.flatMap((item) => item.variations.map((existing) => existing.id))),
           preset: variationName,
           unit: line.unit,
           price: line.price,

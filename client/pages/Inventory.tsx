@@ -8,6 +8,7 @@ import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { nextVariationId } from "@/lib/inventory-variation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
@@ -139,11 +140,12 @@ function createProductId(products: Product[]) {
 }
 
 function newVariation(
+  id: string,
   preset = defaultVariations[0],
   unit = defaultUnits[0],
   price = "",
 ): Variation {
-  return { id: `${Date.now()}-${Math.random()}`, preset, unit, price };
+  return { id, preset, unit, price };
 }
 
 export default function Inventory() {
@@ -628,7 +630,15 @@ export default function Inventory() {
     }
     setVariations((current) => [
       ...current,
-      newVariation(variationPreset, variationUnit, price),
+      newVariation(
+        nextVariationId([
+          ...products.flatMap((product) => product.variations.map((item) => item.id)),
+          ...variations.map((item) => item.id),
+        ]),
+        variationPreset,
+        variationUnit,
+        price,
+      ),
     ]);
     setVariationPreset(variationOptions[0] || "");
     setVariationUnit(unitOptions[0] || "");
