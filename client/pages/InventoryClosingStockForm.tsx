@@ -1,7 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Save, Search } from "lucide-react";
+import { ArrowLeft, Plus, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Product = {
@@ -30,6 +37,7 @@ type CountRow = {
   unit: string;
   systemQuantity: number;
 };
+type CountEntry = { id: string; productId: string; key: string; qty: string };
 
 type Props = {
   products: Product[];
@@ -42,6 +50,9 @@ type Props = {
 
 const fieldClass =
   "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20";
+const inputClass = "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
+const selectClass = "h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20";
+const rowGridClass = "grid grid-cols-[2fr_1.2fr_1.4fr_0.8fr_0.9fr_2.5rem] items-center gap-2";
 
 function toLocalDateTimeValue(date: Date) {
   const offset = date.getTimezoneOffset() * 60000;
@@ -53,25 +64,22 @@ function createClosingId() {
   return `CLS-${year}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 }
 
+function countKey(row: Pick<CountRow, "productId" | "variation" | "unit">) {
+  return `${row.productId}|${row.variation}|${row.unit}`;
+}
+
 function buildCountRows(products: Product[], stock: StockBalance[], warehouseId: string): CountRow[] {
   const systemQuantities = new Map<string, number>();
   stock
     .filter((entry) => entry.warehouseId === warehouseId)
-    .forEach((entry) => systemQuantities.set(`${entry.productId}|${entry.variation}|${entry.unit}`, entry.quantity));
+    .forEach((entry) => systemQuantities.set(countKey(entry), entry.quantity));
 
   const rows = new Map<string, CountRow>();
   const addRow = (productId: string, productName: string, category: string, variation: string, unit: string) => {
-    const key = `${productId}|${variation}|${unit}`;
+    const row = { productId, productName, category, variation, unit };
+    const key = countKey(row);
     if (rows.has(key)) return;
-    rows.set(key, {
-      key,
-      productId,
-      productName,
-      category,
-      variation,
-      unit,
-      systemQuantity: systemQuantities.get(key) ?? 0,
-    });
+    rows.set(key, { ...row, key, systemQuantity: systemQuantities.get(key) ?? 0 });
   };
 
   products.forEach((product) => {
@@ -85,12 +93,6 @@ function buildCountRows(products: Product[], stock: StockBalance[], warehouseId:
   return [...rows.values()];
 }
 
-function matchesQuery(row: CountRow, query: string) {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  return `${row.productName} ${row.category} ${row.variation}`.toLowerCase().includes(needle);
-}
-
 export default function InventoryClosingStockForm({
   products,
   warehouses,
@@ -100,21 +102,29 @@ export default function InventoryClosingStockForm({
   onSaved,
 }: Props) {
   const [warehouseId, setWarehouseId] = useState("");
-  const [query, setQuery] = useState("");
   const [recordedBy, setRecordedBy] = useState(defaultRecordedBy);
   const [recordedAt, setRecordedAt] = useState(() => toLocalDateTimeValue(new Date()));
   const [closingId] = useState(createClosingId);
-  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [entries, setEntries] = useState<CountEntry[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const rows = useMemo(
+  const countRows = useMemo(
     () => (warehouseId ? buildCountRows(products, stock, warehouseId) : []),
     [products, stock, warehouseId],
   );
-  const visibleRows = useMemo(() => rows.filter((row) => matchesQuery(row, query)), [rows, query]);
 
-  const countFor = (row: CountRow) => counts[row.key] ?? String(row.systemQuantity);
+  const productOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    countRows.forEach((row) => byId.set(row.productId, row.productName));
+    return [...byId].map(([id, name]) => ({ id, name }));
+  }, [countRows]);
+
+  const findCountRow = (key: string) => countRows.find((row) => row.key === key);
+
+  function updateEntry(id: string, patch: Partial<CountEntry>) {
+    setEntries((current) => current.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,19 +133,28 @@ export default function InventoryClosingStockForm({
     if (!warehouse) return setError("Select a store or warehouse.");
     if (!recordedBy.trim()) return setError("Enter the name of the person who recorded the count.");
     if (!recordedAt) return setError("Select the date and time.");
-    if (!rows.length) return setError("This warehouse has no items to count.");
+    if (!entries.length) return setError("Add at least one product to count.");
 
-    const lines = rows.map((row) => ({
-      productId: row.productId,
-      productName: row.productName,
-      category: row.category,
-      variation: row.variation,
-      unit: row.unit,
-      systemQuantity: row.systemQuantity,
-      countedQuantity: Number(countFor(row)),
-    }));
-    if (lines.some((line) => !Number.isFinite(line.countedQuantity) || line.countedQuantity < 0)) {
-      return setError("Counted quantities must be zero or more.");
+    const seen = new Set<string>();
+    const lines = [];
+    for (const entry of entries) {
+      const row = findCountRow(entry.key);
+      if (!row) return setError("Select a variation for every product row.");
+      if (seen.has(row.key)) return setError(`${row.productName} ${row.variation} is added more than once.`);
+      seen.add(row.key);
+      const countedQuantity = Number(entry.qty);
+      if (entry.qty.trim() === "" || !Number.isFinite(countedQuantity) || countedQuantity < 0) {
+        return setError("Enter a counted quantity of zero or more for every product row.");
+      }
+      lines.push({
+        productId: row.productId,
+        productName: row.productName,
+        category: row.category,
+        variation: row.variation,
+        unit: row.unit,
+        systemQuantity: row.systemQuantity,
+        countedQuantity,
+      });
     }
 
     setSaving(true);
@@ -181,7 +200,7 @@ export default function InventoryClosingStockForm({
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory count</p>
           <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Add Closing Stock</h1>
-          <p className="mt-1 text-sm text-slate-400">Record the counted quantity for each item variation in a warehouse.</p>
+          <p className="mt-1 text-sm text-slate-400">Record the counted quantity for each product in a warehouse.</p>
         </div>
         <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-right">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">Closing stock ID</p>
@@ -198,7 +217,7 @@ export default function InventoryClosingStockForm({
                 value={warehouseId}
                 onChange={(event) => {
                   setWarehouseId(event.target.value);
-                  setCounts({});
+                  setEntries([]);
                 }}
                 className={fieldClass}
                 aria-label="Store or warehouse"
@@ -232,78 +251,110 @@ export default function InventoryClosingStockForm({
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-700 px-4 py-3 sm:px-6">
+        <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Counted quantities</h2>
-              <p className="text-sm text-slate-400">
-                Each variation is listed on its own row. Saved counts stay pending until an admin approves them, then live stock updates.
+              <h2 className="font-semibold text-white">Counted quantities</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Add a product, choose its variation, and enter the counted quantity. Saved counts stay pending until an admin approves them.
               </p>
             </div>
-            {warehouseId && (
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search product, category, variation"
-                  aria-label="Search products to count"
-                  className="border-slate-600 bg-slate-950/60 pl-9 text-white placeholder:text-slate-500"
-                />
-              </div>
-            )}
+            <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">{entries.length} rows</span>
           </div>
+
           {!warehouseId ? (
-            <p className="px-4 py-10 text-center text-sm text-slate-500 sm:px-6">
-              Select a store or warehouse to load its products.
-            </p>
-          ) : visibleRows.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
-                  <tr>
-                    <th className="px-4 py-3">No.</th>
-                    <th className="px-4 py-3">Product name</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Variation</th>
-                    <th className="px-4 py-3">Unit</th>
-                    <th className="px-4 py-3 text-right">System qty</th>
-                    <th className="px-4 py-3 text-right">Counted qty</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-700/80">
-                  {visibleRows.map((row, index) => (
-                    <tr key={row.key} className="text-slate-200">
-                      <td className="px-4 py-3 text-slate-400">{index + 1}</td>
-                      <td className="px-4 py-3 font-medium text-white">{row.productName}</td>
-                      <td className="px-4 py-3">{row.category || "—"}</td>
-                      <td className="px-4 py-3">{row.variation}</td>
-                      <td className="px-4 py-3">{row.unit}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{row.systemQuantity}</td>
-                      <td className="px-4 py-3 text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={countFor(row)}
-                          onChange={(event) =>
-                            setCounts((current) => ({ ...current, [row.key]: event.target.value }))
-                          }
-                          aria-label={`Counted quantity for ${row.productName} ${row.variation}`}
-                          className={`${fieldClass} ml-auto w-28 text-right`}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <p className="py-10 text-center text-sm text-slate-500">Select a store or warehouse to load its products.</p>
           ) : (
-            <p className="px-4 py-10 text-center text-sm text-slate-500 sm:px-6">
-              {rows.length ? "No matching products." : "No products to count yet. Add products in Product Master."}
-            </p>
+            <div className="overflow-x-auto">
+              <div className="min-w-[760px]">
+                <div className={`${rowGridClass} px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400`}>
+                  <span>Item</span><span>Category</span><span>Variation</span><span>Unit</span><span>Counted qty</span><span />
+                </div>
+                {entries.length ? (
+                  <div className="space-y-2">
+                    {entries.map((entry) => {
+                      const countRow = findCountRow(entry.key);
+                      const variationOptions = countRows.filter((row) => row.productId === entry.productId);
+                      return (
+                        <div key={entry.id} className={`${rowGridClass} rounded-lg border border-slate-700 bg-slate-950/30 p-2`}>
+                          <Select
+                            value={entry.productId}
+                            onValueChange={(value) => updateEntry(entry.id, { productId: value, key: "" })}
+                          >
+                            <SelectTrigger aria-label="Item" className={selectClass}>
+                              <SelectValue placeholder="Select item" />
+                            </SelectTrigger>
+                            <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                              {productOptions.map((product) => (
+                                <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Input readOnly value={countRow?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Category" />
+                          <Select
+                            value={entry.key}
+                            onValueChange={(value) => updateEntry(entry.id, { key: value })}
+                            disabled={!entry.productId}
+                          >
+                            <SelectTrigger aria-label="Variation" className={selectClass}>
+                              <SelectValue placeholder={entry.productId ? "Select variation" : "Select item"} />
+                            </SelectTrigger>
+                            <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                              {variationOptions.map((row) => (
+                                <SelectItem key={row.key} value={row.key}>{row.variation}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Input readOnly value={countRow?.unit || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Unit" />
+                          <Input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={entry.qty}
+                            onChange={(event) => updateEntry(entry.id, { qty: event.target.value })}
+                            aria-label="Counted quantity"
+                            className={inputClass}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setEntries((current) => current.filter((item) => item.id !== entry.id))}
+                            className="h-10 w-10 text-slate-400 hover:bg-red-950/50 hover:text-red-300"
+                            aria-label="Remove product row"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">
+                    No products added yet. Click Add Product to start counting.
+                  </p>
+                )}
+              </div>
+            </div>
           )}
-        </div>
+
+          {warehouseId && (
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!productOptions.length}
+                onClick={() => setEntries((current) => [...current, { id: crypto.randomUUID(), productId: "", key: "", qty: "" }])}
+                className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add Product
+              </Button>
+              {!productOptions.length && (
+                <p className="text-sm text-slate-500">No products to count yet. Add products in Product Master.</p>
+              )}
+            </div>
+          )}
+        </section>
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -322,7 +373,7 @@ export default function InventoryClosingStockForm({
           </Button>
           <Button
             type="submit"
-            disabled={saving || !rows.length}
+            disabled={saving || !entries.length}
             className="bg-cyan-600 text-white hover:bg-cyan-500"
           >
             <Save className="mr-2 h-4 w-4" />
