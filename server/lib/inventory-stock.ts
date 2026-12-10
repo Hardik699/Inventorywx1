@@ -56,7 +56,7 @@ export async function computeStockBalances(): Promise<StockBalance[]> {
     byKey.set(balanceKey(identity), current);
   };
 
-  const transfers = await InventoryTransfer.find({ status: { $ne: "Pending" } }).lean();
+  const transfers = await InventoryTransfer.find({ status: "Completed" }).lean();
   for (const transfer of transfers) {
     for (const line of transfer.lines) {
       adjust(transfer.fromWarehouseId, transfer.fromWarehouseName, line, -line.totalQuantity);

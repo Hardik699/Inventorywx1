@@ -5,8 +5,12 @@ import InventoryOverview from "@/pages/InventoryOverview";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
+import InventoryWelcomePopup from "@/components/inventory-welcome-popup";
+import InventorySidebarNav from "@/components/inventory-sidebar-nav";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
+import InventoryNotifications from "@/pages/InventoryNotifications";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { nextVariationId } from "@/lib/inventory-variation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
@@ -30,15 +34,9 @@ import {
   Tags,
   Scale,
   Ruler,
-  Settings2,
   Building2,
   MapPin,
-  ShoppingCart,
-  Activity,
-  ClipboardList,
-  ArrowLeftRight,
   Truck,
-  LayoutDashboard,
 } from "lucide-react";
 
 type Variation = {
@@ -137,11 +135,12 @@ function createProductId(products: Product[]) {
 }
 
 function newVariation(
+  id: string,
   preset = defaultVariations[0],
   unit = defaultUnits[0],
   price = "",
 ): Variation {
-  return { id: `${Date.now()}-${Math.random()}`, preset, unit, price };
+  return { id, preset, unit, price };
 }
 
 export default function Inventory() {
@@ -186,6 +185,7 @@ export default function Inventory() {
     | "closing-stock"
     | "stock-transfer"
     | "variation-report"
+    | "notifications"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "overview");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -625,7 +625,15 @@ export default function Inventory() {
     }
     setVariations((current) => [
       ...current,
-      newVariation(variationPreset, variationUnit, price),
+      newVariation(
+        nextVariationId([
+          ...products.flatMap((product) => product.variations.map((item) => item.id)),
+          ...variations.map((item) => item.id),
+        ]),
+        variationPreset,
+        variationUnit,
+        price,
+      ),
     ]);
     setVariationPreset(variationOptions[0] || "");
     setVariationUnit(unitOptions[0] || "");
@@ -725,6 +733,7 @@ export default function Inventory() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
+      <InventoryWelcomePopup onNavigate={setView} />
       <AppNav />
       <div className="flex min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)]">
         <aside className="w-36 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm sm:w-60">
@@ -734,119 +743,13 @@ export default function Inventory() {
             </div>
             <span className="text-sm font-semibold text-white">Inventory</span>
           </div>
-          <nav aria-label="Inventory navigation" className="p-2 sm:p-3">
-            <button
-              type="button"
-              onClick={() => setView("overview")}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "overview"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <LayoutDashboard className="h-4 w-4 shrink-0" />
-              <span>Overview</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("live-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "live-stock"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Activity className="h-4 w-4 shrink-0" />
-              <span>Live Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("purchases")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "purchases"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ShoppingCart className="h-4 w-4 shrink-0" />
-              <span>Purchases</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("stock-transfer")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "stock-transfer"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ArrowLeftRight className="h-4 w-4 shrink-0" />
-              <span>Stock Transfer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("closing-stock")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "closing-stock"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <ClipboardList className="h-4 w-4 shrink-0" />
-              <span>Closing Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("variation-report")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "variation-report"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Scale className="h-4 w-4 shrink-0" />
-              <span>Variation Report</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("products")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "products"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Boxes className="h-4 w-4 shrink-0" />
-              <span>Product Master</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("warehouses")}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "warehouses" || view === "warehouse-form"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Building2 className="h-4 w-4 shrink-0" />
-              <span>Warehouse Master</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOptionError("");
-                setView("options");
-              }}
-              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === "options"
-                  ? "bg-blue-500/20 text-cyan-300"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Settings2 className="h-4 w-4 shrink-0" />
-              <span>Manage Options</span>
-            </button>
-          </nav>
+          <InventorySidebarNav
+            activeView={view}
+            onSelect={(next) => {
+              if (next === "options") setOptionError("");
+              setView(next as typeof view);
+            }}
+          />
         </aside>
 
         <main
@@ -856,6 +759,8 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "overview" ? (
               <InventoryOverview totalProducts={products.length} totalWarehouses={warehouses.length} totalCategories={categories.length} />
+            ) : view === "notifications" ? (
+              <InventoryNotifications onStockChanged={refreshStock} />
             ) : view === "closing-stock" ? (
               <InventoryClosingStock products={products} warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "variation-report" ? (

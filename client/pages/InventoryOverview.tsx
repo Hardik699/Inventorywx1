@@ -69,16 +69,16 @@ const dateInputClass =
 const hoverCursor = { fill: "rgba(34, 211, 238, 0.08)" };
 
 const tooltipStyle = {
-  backgroundColor: "#2563eb",
-  border: "1px solid #67e8f9",
+  backgroundColor: "#0f172a",
+  border: "1px solid #22d3ee",
   borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(37, 99, 235, 0.35)",
+  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
   color: "#fff",
   fontSize: 12,
 };
 
-const tooltipItemStyle = { color: "#fff" };
-const tooltipLabelStyle = { color: "#e0f2fe", fontWeight: 600 };
+const tooltipItemStyle = { color: "#f8fafc" };
+const tooltipLabelStyle = { color: "#67e8f9", fontWeight: 600 };
 
 function sumBy<T>(rows: T[], key: (r: T) => string, value: (r: T) => number) {
   const map = new Map<string, number>();
@@ -309,7 +309,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Purchases" fill="#22d3ee" radius={[6, 6, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
@@ -345,7 +345,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" horizontal={false} />
                 <XAxis type="number" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
                 <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={100} tickLine={false} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" radius={[0, 6, 6, 0]}>
                   {stats.topItems.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
@@ -365,7 +365,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" fill="#3b82f6" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -385,7 +385,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                     <Cell key={i} fill={COLORS[(i + 2) % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} formatter={(v: number) => money(v)} />
                 <Legend wrapperStyle={{ fontSize: 12, color: "#cbd5e1" }} />
               </PieChart>
             </ResponsiveContainer>
