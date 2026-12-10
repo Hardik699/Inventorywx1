@@ -223,7 +223,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                         record.status === "Completed" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"
                       }`}
                     >
-                      {record.status}
+                      {record.status === "Completed" ? "Approved" : "Pending"}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -232,8 +232,8 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                         <button
                           type="button"
                           onClick={() => handleComplete(record)}
-                          aria-label={`Complete transfer ${record.challanNumber}`}
-                          title="Mark completed"
+                          aria-label={`Approve transfer ${record.challanNumber}`}
+                          title="Approve"
                           className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-300"
                         >
                           <CheckCircle2 className="h-4 w-4" />
