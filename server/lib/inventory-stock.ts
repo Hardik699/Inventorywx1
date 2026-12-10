@@ -1,5 +1,6 @@
 import { InventoryPurchase } from "../models/InventoryPurchase";
 import { InventoryTransfer } from "../models/InventoryTransfer";
+import { InventoryClosingStock } from "../models/InventoryClosingStock";
 
 export type StockBalance = {
   productId: string;
@@ -60,6 +61,13 @@ export async function computeStockBalances(): Promise<StockBalance[]> {
     for (const line of transfer.lines) {
       adjust(transfer.fromWarehouseId, transfer.fromWarehouseName, line, -line.totalQuantity);
       adjust(transfer.toWarehouseId, transfer.toWarehouseName, line, line.totalQuantity);
+    }
+  }
+
+  const closings = await InventoryClosingStock.find({ status: "Approved" }).lean();
+  for (const closing of closings) {
+    for (const line of closing.lines) {
+      adjust(closing.warehouseId, closing.warehouseName, line, line.countedQuantity - line.systemQuantity);
     }
   }
 

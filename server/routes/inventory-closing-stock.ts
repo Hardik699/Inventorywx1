@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { InventoryClosingStock } from "../models/InventoryClosingStock";
-import { requireInventorySession } from "../middleware/inventoryAuth";
+import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 
 const router = Router();
 router.use(requireInventorySession);
@@ -35,6 +35,9 @@ const listClosingStock: RequestHandler = async (_req, res) => {
         warehouseName: record.warehouseName,
         recordedBy: record.recordedBy,
         recordedAt: record.recordedAt,
+        status: record.status ?? "Pending",
+        approvedBy: record.approvedBy ?? "",
+        approvedAt: record.approvedAt ?? "",
         lines: record.lines,
       })),
     });
@@ -66,7 +69,23 @@ const createClosingStock: RequestHandler = async (req, res) => {
   }
 };
 
+const approveClosingStock: RequestHandler = async (req, res) => {
+  const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
+  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve closing stock." });
+  try {
+    const result = await InventoryClosingStock.updateOne(
+      { closingId: req.params.id, status: { $ne: "Approved" } },
+      { status: "Approved", approvedBy: inventoryUsername ?? "", approvedAt: new Date().toISOString() },
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, error: "Closing stock not found or already approved." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not approve closing stock." });
+  }
+};
+
 router.get("/", listClosingStock);
 router.post("/", createClosingStock);
+router.post("/:id/approve", approveClosingStock);
 
 export { router as inventoryClosingStockRouter };

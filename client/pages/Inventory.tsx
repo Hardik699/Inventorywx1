@@ -810,7 +810,7 @@ export default function Inventory() {
         >
           <div className="mx-auto w-full max-w-6xl">
             {view === "closing-stock" ? (
-              <InventoryClosingStock warehouses={warehouses} stock={stockBalances} />
+              <InventoryClosingStock products={products} warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "stock-transfer" ? (
               <InventoryStockTransfer warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "live-stock" ? (

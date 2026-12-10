@@ -5,6 +5,12 @@ import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
+type Product = {
+  id: string;
+  name: string;
+  category: string;
+  variations: { id: string; preset: string; unit: string; price: string }[];
+};
 type StockBalance = {
   productId: string;
   productName: string;
@@ -30,23 +36,30 @@ type ClosingStockRecord = {
   warehouseName: string;
   recordedBy: string;
   recordedAt: string;
+  status: "Pending" | "Approved";
+  approvedBy: string;
+  approvedAt: string;
   lines: ClosingStockLine[];
 };
 
 type Props = {
+  products: Product[];
   warehouses: Warehouse[];
   stock: StockBalance[];
+  onStockChanged: () => void;
 };
 
 function formatQuantity(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
 
-export default function InventoryClosingStock({ warehouses, stock }: Props) {
+export default function InventoryClosingStock({ products, warehouses, stock, onStockChanged }: Props) {
   const [records, setRecords] = useState<ClosingStockRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [approvingId, setApprovingId] = useState("");
+  const isAdmin = localStorage.getItem("userRole") === "admin";
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -71,9 +84,30 @@ export default function InventoryClosingStock({ warehouses, stock }: Props) {
     loadRecords();
   }, [loadRecords]);
 
+  async function approveRecord(id: string) {
+    setApprovingId(id);
+    setLoadError("");
+    try {
+      const response = await inventoryFetch(`/api/inventory/closing-stock/${encodeURIComponent(id)}/approve`, { method: "POST" });
+      if (redirectIfInventorySessionMissing(response)) return;
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        setLoadError(data?.error || "Could not approve closing stock.");
+        return;
+      }
+      await loadRecords();
+      onStockChanged();
+    } catch {
+      setLoadError("Could not reach the server. Try again.");
+    } finally {
+      setApprovingId("");
+    }
+  }
+
   if (adding) {
     return (
       <InventoryClosingStockForm
+        products={products}
         warehouses={warehouses}
         stock={stock}
         defaultRecordedBy={localStorage.getItem("currentUser")?.trim() || ""}
@@ -121,6 +155,8 @@ export default function InventoryClosingStock({ warehouses, stock }: Props) {
                 <th className="px-4 py-3">Recorded by</th>
                 <th className="px-4 py-3 text-right">Items</th>
                 <th className="px-4 py-3 text-right">Total counted</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/80">
@@ -134,6 +170,25 @@ export default function InventoryClosingStock({ warehouses, stock }: Props) {
                     <td className="px-4 py-3">{record.recordedBy}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{record.lines.length}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{formatQuantity(total)}</td>
+                    <td className="px-4 py-3">
+                      <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
+                      {record.status === "Approved" && record.approvedBy && (
+                        <p className="text-xs text-slate-500">by {record.approvedBy}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {record.status !== "Approved" && isAdmin && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={approvingId === record.id}
+                          onClick={() => approveRecord(record.id)}
+                          className="bg-emerald-600 text-white hover:bg-emerald-500"
+                        >
+                          {approvingId === record.id ? "Approving..." : "Approve"}
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
