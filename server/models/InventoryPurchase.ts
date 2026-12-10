@@ -1,0 +1,36 @@
+import mongoose from "mongoose";
+
+const inventoryPurchaseSchema = new mongoose.Schema(
+  {
+    purchaseId: { type: String, required: true, unique: true, index: true },
+    legacyId: { type: String, unique: true, sparse: true },
+    warehouseId: { type: String, required: true },
+    warehouseName: { type: String, required: true },
+    vendor: { type: String, required: true },
+    invoice: { type: String, required: true },
+    purchasedAt: { type: String, required: true },
+    items: [{
+      productId: { type: String, required: true },
+      productName: { type: String, required: true },
+      category: { type: String, required: true },
+      variation: { type: String, required: true },
+      unit: { type: String, required: true },
+      price: { type: Number, required: true, min: 0 },
+      quantity: { type: Number, required: true, min: 0.01 },
+      total: { type: Number, required: true, min: 0 },
+    }],
+    total: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ["Pending", "Approved", "Voided"], default: "Pending", index: true },
+    createdBy: { type: String, required: true },
+    approvedBy: { type: String, default: "" },
+    activity: [{
+      action: { type: String, enum: ["created", "updated", "approved", "deleted"], required: true },
+      actor: { type: String, required: true },
+      timestamp: { type: Date, default: Date.now },
+      summary: [{ type: String }],
+    }],
+  },
+  { timestamps: true },
+);
+
+export const InventoryPurchase = mongoose.models.InventoryPurchase || mongoose.model("InventoryPurchase", inventoryPurchaseSchema);
