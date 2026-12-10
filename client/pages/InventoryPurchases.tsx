@@ -522,7 +522,7 @@ export default function InventoryPurchases({
             </div>
             <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1080px] text-left text-sm">
+                <table className="w-full min-w-[960px] text-left text-sm">
                   <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
                     <tr>
                       <th className="px-4 py-3">Purchase ID</th>
@@ -530,7 +530,6 @@ export default function InventoryPurchases({
                       <th className="px-4 py-3">Date</th>
                       <th className="px-4 py-3">Warehouse</th>
                       <th className="px-4 py-3">Vendor</th>
-                      <th className="px-4 py-3">Items</th>
                       <th className="px-4 py-3">Total</th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Actions</th>
@@ -538,24 +537,17 @@ export default function InventoryPurchases({
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
                     {!filteredPurchases.length && (
-                      <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-400">No purchases in this date range.</td></tr>
+                      <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">No purchases in this date range.</td></tr>
                     )}
                     {purchasePager.pageItems.map((purchase) => (
-                      <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
+                      <tr key={purchase.purchaseId} onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("detail"); }} className="cursor-pointer text-slate-200 hover:bg-slate-800/40">
                         <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
-                        <td className="px-4 py-4 font-medium text-white">
-                          <button type="button" onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("detail"); }} className="text-left hover:text-cyan-300 focus-visible:outline-none focus-visible:underline" aria-label={`Open purchase ${purchase.invoice}`}>
-                            {purchase.invoice}
-                          </button>
-                        </td>
+                        <td className="px-4 py-4 font-medium text-white">{purchase.invoice}</td>
                         <td className="whitespace-nowrap px-4 py-4 text-slate-300">
                           {new Date(purchase.purchasedAt).toLocaleString()}
                         </td>
                         <td className="px-4 py-4 text-slate-300">{purchase.warehouseName}</td>
                         <td className="px-4 py-4 text-slate-300">{purchase.vendor}</td>
-                        <td className="px-4 py-4 text-slate-300">
-                          {purchase.items.map((item) => `${item.productName} (${item.quantity})`).join(", ")}
-                        </td>
                         <td className="whitespace-nowrap px-4 py-4 font-semibold text-white">{formatAmount(purchase.total)}</td>
                         <td className="px-4 py-4">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${purchase.status === "Approved" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>{purchase.status}</span>
