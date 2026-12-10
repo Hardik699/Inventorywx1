@@ -766,9 +766,9 @@ export default function InventoryPurchases({
                 </div>
                 <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">{lines.length} rows</span>
               </div>
-              <div className="overflow-x-auto">
-                <div className="min-w-[1120px]">
-                  <div className="grid grid-cols-[2fr_1fr_1.3fr_0.8fr_0.9fr_0.8fr_0.9fr_2.5rem] gap-2 px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+              <div>
+                <div>
+                  <div className="hidden gap-2 px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_2.5rem]">
                     <span>Product</span><span>Category</span><span>Variation</span><span>Unit</span><span>Price</span><span>Qty</span><span>Total</span><span />
                   </div>
                   <div className="space-y-2">
@@ -779,7 +779,7 @@ export default function InventoryPurchases({
                       );
                       const rowTotal = (Number(line.price) || 0) * (Number(line.quantity) || 0);
                       return (
-                        <div key={line.id} className="grid grid-cols-[2fr_1fr_1.3fr_0.8fr_0.9fr_0.8fr_0.9fr_2.5rem] items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/30 p-2">
+                        <div key={line.id} className="grid items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/30 p-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_2.5rem]">
                           <div className="relative">
                             <Input
                               value={line.query}
