@@ -184,6 +184,7 @@ export default function InventoryPurchases({
   const [invoice, setInvoice] = useState("");
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
+  const [openSuggestionLineId, setOpenSuggestionLineId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
@@ -258,6 +259,33 @@ export default function InventoryPurchases({
     setLines((current) =>
       current.map((line) => (line.id === id ? { ...line, ...changes } : line)),
     );
+  };
+
+  const setProductQuery = (lineId: string, value: string) => {
+    const match = products.find((item) => item.name === value);
+    const firstVariation = match?.variations[0];
+    updateLine(lineId, match ? {
+      query: value,
+      productId: match.id,
+      isNewProduct: false,
+      category: match.category,
+      variationId: firstVariation?.id || "",
+      newVariation: false,
+      variationName: "",
+      unit: firstVariation?.unit || units[0] || "",
+      price: firstVariation?.price || "",
+    } : {
+      query: value,
+      productId: "",
+      isNewProduct: true,
+      category: "",
+      customCategory: "",
+      variationId: "",
+      newVariation: true,
+      variationName: "",
+      unit: "",
+      price: "",
+    });
   };
 
   const addVendor = () => {
@@ -748,51 +776,40 @@ export default function InventoryPurchases({
                       const product = products.find((item) => item.id === line.productId);
                       const suggestions = products.filter((item) =>
                         item.name.toLowerCase().includes(line.query.trim().toLowerCase()),
-                      ).slice(0, 8);
+                      );
                       const rowTotal = (Number(line.price) || 0) * (Number(line.quantity) || 0);
                       return (
                         <div key={line.id} className="grid grid-cols-[2fr_1fr_1.3fr_0.8fr_0.9fr_0.8fr_0.9fr_2.5rem] items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/30 p-2">
                           <div className="relative">
                             <Input
                               value={line.query}
-                              onChange={(event) => {
-                                const value = event.target.value;
-                                const match = products.find((item) => item.name === value);
-                                const firstVariation = match?.variations[0];
-                                updateLine(line.id, match ? {
-                                  query: value,
-                                  productId: match.id,
-                                  isNewProduct: false,
-                                  category: match.category,
-                                  variationId: firstVariation?.id || "",
-                                  newVariation: false,
-                                  variationName: "",
-                                  unit: firstVariation?.unit || units[0] || "",
-                                  price: firstVariation?.price || "",
-                                } : {
-                                  query: value,
-                                  productId: "",
-                                  isNewProduct: true,
-                                  category: "",
-                                  customCategory: "",
-                                  variationId: "",
-                                  newVariation: true,
-                                  variationName: "",
-                                  unit: "",
-                                  price: "",
-                                });
-                              }}
-                              list={`purchase-products-${line.id}`}
+                              onChange={(event) => setProductQuery(line.id, event.target.value)}
+                              onFocus={() => setOpenSuggestionLineId(line.id)}
+                              onBlur={() => setOpenSuggestionLineId(null)}
                               placeholder="Search or enter product name"
                               className={inputClass}
                               aria-label="Search product"
                               autoComplete="off"
                             />
-                            <datalist id={`purchase-products-${line.id}`}>
-                              {suggestions.map((suggestion) => (
-                                <option key={suggestion.id} value={suggestion.name} label={`${suggestion.category} · ${suggestion.id}`} />
-                              ))}
-                            </datalist>
+                            {openSuggestionLineId === line.id && suggestions.length > 0 && (
+                              <div className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-slate-700 bg-slate-900 p-1 text-white shadow-lg">
+                                {suggestions.map((suggestion) => (
+                                  <button
+                                    key={suggestion.id}
+                                    type="button"
+                                    onMouseDown={(event) => {
+                                      event.preventDefault();
+                                      setProductQuery(line.id, suggestion.name);
+                                      setOpenSuggestionLineId(null);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm text-white hover:bg-slate-800 focus:bg-slate-800 focus:outline-none"
+                                  >
+                                    <span className="truncate">{suggestion.name}</span>
+                                    <span className="shrink-0 text-xs text-slate-400">{suggestion.category}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                           {line.isNewProduct ? (
                             <div className="space-y-1">
