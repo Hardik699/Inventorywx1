@@ -41,6 +41,13 @@ function formatQuantity(value: number) {
 export default function InventoryLiveStock({ products, warehouses, stock }: Props) {
   const [query, setQuery] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const categories = useMemo(() => {
+    const names = new Set<string>();
+    products.forEach((product) => product.category && names.add(product.category));
+    stock.forEach((entry) => entry.category && names.add(entry.category));
+    return [...names].sort();
+  }, [products, stock]);
   const allWarehouses = useMemo(() => {
     const byId = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
     stock.forEach((entry) => {
@@ -72,8 +79,10 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
       group.variations.push({ variation, unit });
       grouped.set(product.id, group);
     });
-    return [...grouped.values()].filter((group) => `${group.product.name} ${group.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
-  }, [products, stock, query]);
+    return [...grouped.values()]
+      .filter((group) => categoryFilter === "all" || group.product.category === categoryFilter)
+      .filter((group) => `${group.product.name} ${group.product.category}`.toLowerCase().includes(query.trim().toLowerCase()));
+  }, [products, stock, query, categoryFilter]);
 
   const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
     stock.find((entry) => entry.productId === productId && entry.variation === variation && entry.unit === unit && entry.warehouseId === warehouseId)?.quantity || 0;
@@ -86,7 +95,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
         <p className="mt-1 text-sm text-slate-400">See approved stock quantities for every item across your warehouses.</p>
       </div>
 
-      <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-[minmax(220px,1fr)_minmax(220px,1fr)]">
+      <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-3">
         <label className="space-y-2 text-sm font-medium text-slate-300">
           Warehouse
           <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>
@@ -94,6 +103,16 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
             <SelectContent className="border-slate-700 bg-slate-900 text-white">
               <SelectItem value="all">All warehouses</SelectItem>
               {warehouses.map((warehouse) => <SelectItem key={warehouse.id} value={warehouse.id}>{warehouse.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </label>
+        <label className="space-y-2 text-sm font-medium text-slate-300">
+          Category
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger aria-label="Filter by category" className="border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger>
+            <SelectContent className="border-slate-700 bg-slate-900 text-white">
+              <SelectItem value="all">All categories</SelectItem>
+              {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
             </SelectContent>
           </Select>
         </label>
