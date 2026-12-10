@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, CheckCircle2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CheckCircle2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
@@ -69,9 +68,10 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [actionError, setActionError] = useState("");
   const [adding, setAdding] = useState(false);
   const [editingRecord, setEditingRecord] = useState<TransferRecord | null>(null);
-  const [selectedRecord, setSelectedRecord] = useState<TransferRecord | null>(null);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const isAdmin = localStorage.getItem("userRole") === "admin";
+  const selectedRecord = records.find((record) => record.id === selectedRecordId) ?? null;
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -122,6 +122,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         setActionError(data?.error || "Could not delete stock transfer.");
         return;
       }
+      setSelectedRecordId(null);
       await loadRecords();
       onStockChanged();
     } catch {
@@ -163,6 +164,100 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
           onStockChanged();
         }}
       />
+    );
+  }
+
+  if (selectedRecord) {
+    const isPending = selectedRecord.status === "Pending";
+    return (
+      <section>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="ghost" size="icon" onClick={() => setSelectedRecordId(null)} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back to stock transfers">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Stock transfer</p>
+              <h1 className="mt-1 font-mono text-2xl font-bold text-white sm:text-3xl">{selectedRecord.challanNumber}</h1>
+              <p className="mt-1 text-sm text-slate-400">{new Date(selectedRecord.transferredAt).toLocaleString("en-IN")}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {isPending && isAdmin && (
+              <Button type="button" variant="outline" onClick={() => handleComplete(selectedRecord)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white">
+                <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+              </Button>
+            )}
+            {isPending && (
+              <Button type="button" variant="outline" onClick={() => setEditingRecord(selectedRecord)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                <Pencil className="mr-2 h-4 w-4" /> Edit
+              </Button>
+            )}
+            <Button type="button" variant="outline" onClick={() => handleDelete(selectedRecord)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white">
+              <Trash2 className="mr-2 h-4 w-4" /> Delete
+            </Button>
+          </div>
+        </div>
+
+        {actionError && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {actionError}
+          </p>
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+            <h2 className="mb-4 font-semibold text-white">Transfer details</h2>
+            <dl className="grid grid-cols-2 gap-4 text-sm">
+              <DetailItem label="Transfer ID" value={selectedRecord.challanNumber} />
+              <DetailItem label="Status" value={isPending ? "Pending" : "Approved"} />
+              <DetailItem label="From" value={selectedRecord.fromWarehouseName} />
+              <DetailItem label="To" value={selectedRecord.toWarehouseName} />
+              <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
+              <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
+            </dl>
+          </div>
+          <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+            <h2 className="mb-4 font-semibold text-white">Transfer summary</h2>
+            <p className="text-sm text-slate-400">{selectedRecord.lines.length} item{selectedRecord.lines.length === 1 ? "" : "s"}</p>
+            <p className="mt-2 text-2xl font-bold text-white">{formatQuantity(selectedRecord.totalQuantity)} qty</p>
+            <p className="mt-1 text-sm text-slate-300">Total weight {formatQuantity(selectedRecord.totalWeightKg)} kg</p>
+            <p className="mt-3 text-xs text-slate-400">
+              {isPending ? "This transfer is pending and can still be edited." : "This transfer is approved and can no longer be edited."}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
+          <div className="border-b border-slate-700 px-5 py-4"><h2 className="font-semibold text-white">Items</h2></div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">Product</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Variation</th>
+                  <th className="px-4 py-3">Unit</th>
+                  <th className="px-4 py-3 text-right">Qty</th>
+                  <th className="px-4 py-3 text-right">Weight (kg)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-700/80">
+                {selectedRecord.lines.map((line, index) => (
+                  <tr key={`${line.productId}-${line.variation}-${line.unit}-${index}`} className="text-slate-200">
+                    <td className="px-4 py-3 font-medium text-white">{line.productName}</td>
+                    <td className="px-4 py-3">{line.category || "—"}</td>
+                    <td className="px-4 py-3">{line.variation || "—"}</td>
+                    <td className="px-4 py-3">{line.unit || "—"}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{formatQuantity(line.totalQuantity)}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{formatQuantity(line.totalWeightKg)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -210,7 +305,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
               {transferPager.pageItems.map((record) => (
                 <tr
                   key={record.id}
-                  onClick={() => setSelectedRecord(record)}
+                  onClick={() => setSelectedRecordId(record.id)}
                   className="cursor-pointer text-slate-200 hover:bg-slate-800/40"
                 >
                   <td className="px-4 py-3">
@@ -291,54 +386,6 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         )}
         {loading && <p className="px-4 py-12 text-center text-sm text-slate-500">Loading stock transfers...</p>}
       </div>
-
-      <Dialog open={Boolean(selectedRecord)} onOpenChange={(open) => !open && setSelectedRecord(null)}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto border-slate-700 bg-slate-900 text-white">
-          {selectedRecord && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="font-mono text-xl">{selectedRecord.challanNumber}</DialogTitle>
-                <DialogDescription className="text-slate-400">Full details of this stock transfer.</DialogDescription>
-              </DialogHeader>
-              <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
-                <DetailItem label="Status" value={selectedRecord.status === "Completed" ? "Approved" : "Pending"} />
-                <DetailItem label="From" value={selectedRecord.fromWarehouseName} />
-                <DetailItem label="To" value={selectedRecord.toWarehouseName} />
-                <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
-                <DetailItem label="Total qty" value={formatQuantity(selectedRecord.totalQuantity)} />
-                <DetailItem label="Total weight (kg)" value={formatQuantity(selectedRecord.totalWeightKg)} />
-              </dl>
-              <div className="overflow-x-auto rounded-lg border border-slate-700">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
-                    <tr>
-                      <th className="px-3 py-2">Product</th>
-                      <th className="px-3 py-2">Category</th>
-                      <th className="px-3 py-2">Variation</th>
-                      <th className="px-3 py-2">Unit</th>
-                      <th className="px-3 py-2 text-right">Qty</th>
-                      <th className="px-3 py-2 text-right">Weight (kg)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-700/80">
-                    {selectedRecord.lines.map((line, index) => (
-                      <tr key={`${line.productId}-${line.variation}-${line.unit}-${index}`} className="text-slate-200">
-                        <td className="px-3 py-2">{line.productName}</td>
-                        <td className="px-3 py-2">{line.category || "—"}</td>
-                        <td className="px-3 py-2">{line.variation || "—"}</td>
-                        <td className="px-3 py-2">{line.unit || "—"}</td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums">{formatQuantity(line.totalQuantity)}</td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums">{formatQuantity(line.totalWeightKg)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </section>
   );
 }
