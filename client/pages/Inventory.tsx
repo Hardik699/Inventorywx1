@@ -88,6 +88,7 @@ export default function Inventory() {
     readStored<ProductLog[]>(productLogStorageKey, []),
   );
   const [view, setView] = useState<"products" | "form" | "logs">("products");
+  const [logProductId, setLogProductId] = useState<string | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productId, setProductId] = useState("");
   const [name, setName] = useState("");
@@ -276,6 +277,13 @@ export default function Inventory() {
     setEditingVariationId(null);
   };
 
+  const visibleLogs = logProductId
+    ? logs.filter((log) => log.productId === logProductId)
+    : logs;
+  const logProduct = logProductId
+    ? products.find((product) => product.id === logProductId)
+    : null;
+
   const getChangedFields = (before: Product, after: Product) => {
     const changedFields = [
       before.name !== after.name ? "Name" : null,
@@ -331,7 +339,7 @@ export default function Inventory() {
               }`}
             >
               <Boxes className="h-4 w-4 shrink-0" />
-              <span>Products</span>
+              <span>Product Master</span>
             </button>
           </nav>
         </aside>
@@ -356,7 +364,10 @@ export default function Inventory() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setView("logs")}
+                      onClick={() => {
+                        setLogProductId(null);
+                        setView("logs");
+                      }}
                       className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
                     >
                       <History className="mr-2 h-4 w-4" /> Log
@@ -409,6 +420,19 @@ export default function Inventory() {
                                   type="button"
                                   variant="outline"
                                   size="sm"
+                                  onClick={() => {
+                                    setLogProductId(product.id);
+                                    setView("logs");
+                                  }}
+                                  className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"
+                                  aria-label={`View logs for ${product.name}`}
+                                >
+                                  <History className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() => deleteProduct(product.id)}
                                   className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"
                                   aria-label={`Delete ${product.name}`}
@@ -455,14 +479,28 @@ export default function Inventory() {
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
                     <div>
-                      <h1 className="text-2xl font-bold text-white sm:text-3xl">Product Log</h1>
-                      <p className="mt-1 text-sm text-slate-400">Product additions, edits, and deletions</p>
+                      <h1 className="text-2xl font-bold text-white sm:text-3xl">
+                        {logProduct ? `${logProduct.name} Log` : "Product Log"}
+                      </h1>
+                      <p className="mt-1 text-sm text-slate-400">
+                        {logProduct ? `History for ${logProduct.id}` : "Product additions, edits, and deletions"}
+                      </p>
                     </div>
                   </div>
+                  {logProductId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setLogProductId(null)}
+                      className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                    >
+                      All Product Logs
+                    </Button>
+                  )}
                 </div>
-                {logs.length ? (
+                {visibleLogs.length ? (
                   <div className="space-y-4">
-                    {logs.map((log) => (
+                    {visibleLogs.map((log) => (
                       <article key={log.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-700 pb-3">
                           <div className="flex flex-wrap items-center gap-2">
@@ -496,7 +534,9 @@ export default function Inventory() {
                 ) : (
                   <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-16 text-center text-slate-400">
                     <History className="mx-auto mb-3 h-8 w-8 text-slate-500" />
-                    <p className="font-medium text-slate-300">No product activity yet</p>
+                    <p className="font-medium text-slate-300">
+                      {logProductId ? "No activity for this product yet" : "No product activity yet"}
+                    </p>
                     <p className="mt-1 text-sm">Product changes will appear here.</p>
                   </div>
                 )}
