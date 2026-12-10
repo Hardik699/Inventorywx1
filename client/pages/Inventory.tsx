@@ -19,6 +19,10 @@ import {
   Save,
   X,
   History,
+  Tags,
+  Scale,
+  Ruler,
+  Settings2,
 } from "lucide-react";
 
 type Variation = {
@@ -45,11 +49,15 @@ type ProductLog = {
   after: Product | null;
 };
 
+type OptionType = "categories" | "variations" | "units";
+
 const productStorageKey = "inventory-products";
 const categoryStorageKey = "inventory-categories";
+const variationOptionStorageKey = "inventory-variation-options";
+const unitOptionStorageKey = "inventory-unit-options";
 const productLogStorageKey = "inventory-product-logs";
-const presets = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
-const units = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
+const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
+const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
 const fieldClass =
   "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20";
 
@@ -75,8 +83,8 @@ function createProductId(products: Product[]) {
 }
 
 function newVariation(
-  preset = presets[0],
-  unit = "pack",
+  preset = defaultVariations[0],
+  unit = defaultUnits[0],
   price = "",
 ): Variation {
   return { id: `${Date.now()}-${Math.random()}`, preset, unit, price };
@@ -89,10 +97,27 @@ export default function Inventory() {
   const [categories, setCategories] = useState<string[]>(() =>
     readStored<string[]>(categoryStorageKey, []),
   );
+  const [variationOptions, setVariationOptions] = useState<string[]>(() =>
+    readStored<string[]>(variationOptionStorageKey, defaultVariations),
+  );
+  const [unitOptions, setUnitOptions] = useState<string[]>(() =>
+    readStored<string[]>(unitOptionStorageKey, defaultUnits),
+  );
+  const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
+    categories: "",
+    variations: "",
+    units: "",
+  });
+  const [optionEditor, setOptionEditor] = useState<{
+    type: OptionType;
+    value: string;
+    text: string;
+  } | null>(null);
+  const [optionError, setOptionError] = useState("");
   const [logs, setLogs] = useState<ProductLog[]>(() =>
     readStored<ProductLog[]>(productLogStorageKey, []),
   );
-  const [view, setView] = useState<"products" | "form" | "logs">("products");
+  const [view, setView] = useState<"products" | "form" | "logs" | "options">("products");
   const [logProductId, setLogProductId] = useState<string | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productId, setProductId] = useState("");
@@ -101,8 +126,8 @@ export default function Inventory() {
   const [categoryError, setCategoryError] = useState("");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState("");
-  const [variationPreset, setVariationPreset] = useState(presets[0]);
-  const [variationUnit, setVariationUnit] = useState("pack");
+  const [variationPreset, setVariationPreset] = useState(defaultVariations[0]);
+  const [variationUnit, setVariationUnit] = useState(defaultUnits[0]);
   const [variationPrice, setVariationPrice] = useState("");
   const [variationError, setVariationError] = useState("");
   const [variations, setVariations] = useState<Variation[]>([]);
@@ -119,6 +144,14 @@ export default function Inventory() {
   }, [categories]);
 
   useEffect(() => {
+    localStorage.setItem(variationOptionStorageKey, JSON.stringify(variationOptions));
+  }, [variationOptions]);
+
+  useEffect(() => {
+    localStorage.setItem(unitOptionStorageKey, JSON.stringify(unitOptions));
+  }, [unitOptions]);
+
+  useEffect(() => {
     localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
   }, [logs]);
 
@@ -131,8 +164,8 @@ export default function Inventory() {
     setShowNewCategory(false);
     setNewCategory("");
     setVariations([]);
-    setVariationPreset(presets[0]);
-    setVariationUnit("pack");
+    setVariationPreset(variationOptions[0] || "");
+    setVariationUnit(unitOptions[0] || "");
     setVariationPrice("");
     setVariationError("");
     setEditingVariationId(null);
@@ -148,8 +181,8 @@ export default function Inventory() {
     setShowNewCategory(false);
     setNewCategory("");
     setVariations(product.variations);
-    setVariationPreset(presets[0]);
-    setVariationUnit("pack");
+    setVariationPreset(variationOptions[0] || "");
+    setVariationUnit(unitOptions[0] || "");
     setVariationPrice("");
     setVariationError("");
     setEditingVariationId(null);
@@ -226,6 +259,169 @@ export default function Inventory() {
     setShowNewCategory(false);
   };
 
+  const getOptionValues = (type: OptionType) =>
+    type === "categories"
+      ? categories
+      : type === "variations"
+        ? variationOptions
+        : unitOptions;
+
+  const setOptionValues = (type: OptionType, values: string[]) => {
+    if (type === "categories") setCategories(values);
+    else if (type === "variations") setVariationOptions(values);
+    else setUnitOptions(values);
+  };
+
+  const addManagedOption = (type: OptionType) => {
+    const value = optionInputs[type].trim();
+    if (!value) return;
+    if (getOptionValues(type).some((item) => item.toLowerCase() === value.toLowerCase())) {
+      setOptionError(`“${value}” already exists.`);
+      return;
+    }
+    setOptionValues(type, [...getOptionValues(type), value]);
+    setOptionInputs((current) => ({ ...current, [type]: "" }));
+    setOptionError("");
+  };
+
+  const saveOptionEdit = () => {
+    if (!optionEditor) return;
+    const nextValue = optionEditor.text.trim();
+    if (!nextValue) return;
+    if (
+      getOptionValues(optionEditor.type).some(
+        (item) =>
+          item !== optionEditor.value &&
+          item.toLowerCase() === nextValue.toLowerCase(),
+      )
+    ) {
+      setOptionError(`“${nextValue}” already exists.`);
+      return;
+    }
+    if (
+      optionEditor.type !== "categories" &&
+      products.some((product) => {
+        const seen = new Set<string>();
+        return product.variations.some((variation) => {
+          const preset =
+            optionEditor.type === "variations" && variation.preset === optionEditor.value
+              ? nextValue
+              : variation.preset;
+          const unit =
+            optionEditor.type === "units" && variation.unit === optionEditor.value
+              ? nextValue
+              : variation.unit;
+          const key = `${preset}:${unit}`;
+          if (seen.has(key)) return true;
+          seen.add(key);
+          return false;
+        });
+      })
+    ) {
+      setOptionError("This rename would create duplicate variations in a product.");
+      return;
+    }
+
+    setOptionValues(
+      optionEditor.type,
+      getOptionValues(optionEditor.type).map((item) =>
+        item === optionEditor.value ? nextValue : item,
+      ),
+    );
+
+    if (optionEditor.type === "categories" && category === optionEditor.value) {
+      setCategory(nextValue);
+    }
+    if (optionEditor.type === "variations" && variationPreset === optionEditor.value) {
+      setVariationPreset(nextValue);
+    }
+    if (optionEditor.type === "units" && variationUnit === optionEditor.value) {
+      setVariationUnit(nextValue);
+    }
+
+    const updatedProducts = products
+      .map((before) => {
+        let after = before;
+        if (optionEditor.type === "categories" && before.category === optionEditor.value) {
+          after = { ...before, category: nextValue };
+        } else if (optionEditor.type === "variations") {
+          after = {
+            ...before,
+            variations: before.variations.map((variation) =>
+              variation.preset === optionEditor.value
+                ? { ...variation, preset: nextValue }
+                : variation,
+            ),
+          };
+        } else if (optionEditor.type === "units") {
+          after = {
+            ...before,
+            variations: before.variations.map((variation) =>
+              variation.unit === optionEditor.value
+                ? { ...variation, unit: nextValue }
+                : variation,
+            ),
+          };
+        }
+        return JSON.stringify(before) === JSON.stringify(after)
+          ? null
+          : { before, after };
+      })
+      .filter((entry): entry is { before: Product; after: Product } => entry !== null);
+
+    if (updatedProducts.length) {
+      setProducts((current) =>
+        current.map(
+          (product) =>
+            updatedProducts.find((entry) => entry.before.id === product.id)?.after || product,
+        ),
+      );
+      setLogs((current) => [
+        ...updatedProducts.map(({ before, after }) => ({
+          id: `${Date.now()}-${Math.random()}`,
+          productId: after.id,
+          action: "updated" as const,
+          actor: getLogActor(),
+          timestamp: new Date().toISOString(),
+          before,
+          after,
+        })),
+        ...current,
+      ]);
+    }
+
+    setOptionEditor(null);
+    setOptionError("");
+  };
+
+  const deleteManagedOption = (type: OptionType, value: string) => {
+    const isInUse = products.some((product) =>
+      type === "categories"
+        ? product.category === value
+        : product.variations.some((variation) =>
+            type === "variations"
+              ? variation.preset === value
+              : variation.unit === value,
+          ),
+    );
+    if (isInUse) {
+      setOptionError(`“${value}” is used by a saved product. Rename it or update that product first.`);
+      return;
+    }
+    setOptionValues(
+      type,
+      getOptionValues(type).filter((item) => item !== value),
+    );
+    if (type === "categories" && category === value) setCategory("");
+    if (type === "variations" && variationPreset === value) {
+      setVariationPreset(variationOptions.find((item) => item !== value) || "");
+    }
+    if (type === "units" && variationUnit === value) {
+      setVariationUnit(unitOptions.find((item) => item !== value) || "");
+    }
+    setOptionError("");
+  };
+
   const addVariation = () => {
     const price = variationPrice.trim();
     if (!price || !Number.isFinite(Number(price)) || Number(price) < 0) {
@@ -245,8 +441,8 @@ export default function Inventory() {
       ...current,
       newVariation(variationPreset, variationUnit, price),
     ]);
-    setVariationPreset(presets[0]);
-    setVariationUnit("pack");
+    setVariationPreset(variationOptions[0] || "");
+    setVariationUnit(unitOptions[0] || "");
     setVariationPrice("");
     setVariationError("");
   };
@@ -290,6 +486,12 @@ export default function Inventory() {
   const logProduct = logProductId
     ? products.find((product) => product.id === logProductId)
     : null;
+
+  const optionSections = [
+    { type: "categories" as const, title: "Categories", description: "Group products by type", icon: Tags },
+    { type: "variations" as const, title: "Variations", description: "Manage product sizes and styles", icon: Ruler },
+    { type: "units" as const, title: "Units", description: "Set units used for stock counts", icon: Scale },
+  ];
 
   const getLogChanges = (log: ProductLog) => {
     if (log.action === "created") {
@@ -357,6 +559,21 @@ export default function Inventory() {
             >
               <Boxes className="h-4 w-4 shrink-0" />
               <span>Product Master</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOptionError("");
+                setView("options");
+              }}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "options"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Settings2 className="h-4 w-4 shrink-0" />
+              <span>Manage Options</span>
             </button>
           </nav>
         </aside>
@@ -479,6 +696,130 @@ export default function Inventory() {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              </section>
+            ) : view === "options" ? (
+              <section>
+                <div className="mb-6">
+                  <h1 className="text-2xl font-bold text-white sm:text-3xl">Manage Options</h1>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Edit dropdown choices used across your products.
+                  </p>
+                </div>
+                {optionError && (
+                  <p role="alert" className="mb-4 rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">
+                    {optionError}
+                  </p>
+                )}
+                <div className="grid gap-4 lg:grid-cols-3">
+                  {optionSections.map((section) => {
+                    const Icon = section.icon;
+                    const values = getOptionValues(section.type);
+                    return (
+                      <article key={section.type} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-5">
+                        <header className="mb-4 flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-300">
+                              <Icon className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <h2 className="font-semibold text-white">{section.title}</h2>
+                              <p className="text-xs text-slate-400">{section.description}</p>
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-300">{values.length}</span>
+                        </header>
+                        <div className="mb-3 flex gap-2">
+                          <Input
+                            value={optionInputs[section.type]}
+                            onChange={(event) =>
+                              setOptionInputs((current) => ({
+                                ...current,
+                                [section.type]: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                addManagedOption(section.type);
+                              }
+                            }}
+                            placeholder={`Add ${section.title.toLowerCase().slice(0, -1)}`}
+                            className="h-9 border-slate-600 bg-slate-950/60 text-sm text-white placeholder:text-slate-500"
+                            aria-label={`Add ${section.title.toLowerCase()}`}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => addManagedOption(section.type)}
+                            className="shrink-0 bg-cyan-500 text-slate-950 hover:bg-cyan-400"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span className="ml-1 hidden sm:inline">Add</span>
+                          </Button>
+                        </div>
+                        <div className="max-h-[28rem] space-y-1 overflow-y-auto">
+                          {values.map((value) => (
+                            <div key={value} className="flex min-h-10 items-center gap-2 rounded-lg px-2 hover:bg-slate-800/70">
+                              {optionEditor?.type === section.type && optionEditor.value === value ? (
+                                <>
+                                  <Input
+                                    autoFocus
+                                    value={optionEditor.text}
+                                    onChange={(event) =>
+                                      setOptionEditor({ ...optionEditor, text: event.target.value })
+                                    }
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Enter") saveOptionEdit();
+                                      if (event.key === "Escape") setOptionEditor(null);
+                                    }}
+                                    className="h-8 border-slate-600 bg-slate-950/60 text-sm text-white"
+                                    aria-label={`Rename ${value}`}
+                                  />
+                                  <Button type="button" size="icon" variant="ghost" onClick={saveOptionEdit} className="h-8 w-8 text-cyan-300 hover:bg-slate-700 hover:text-white" aria-label="Save option">
+                                    <Save className="h-4 w-4" />
+                                  </Button>
+                                  <Button type="button" size="icon" variant="ghost" onClick={() => setOptionEditor(null)} className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white" aria-label="Cancel rename">
+                                    <X className="h-4 w-4" />
+                                  </Button>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="min-w-0 flex-1 break-words text-sm text-slate-200">{value}</span>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setOptionError("");
+                                      setOptionEditor({ type: section.type, value, text: value });
+                                    }}
+                                    className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white"
+                                    aria-label={`Edit ${value}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => deleteManagedOption(section.type, value)}
+                                    className="h-8 w-8 text-red-300 hover:bg-red-950/60 hover:text-red-200"
+                                    aria-label={`Delete ${value}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          ))}
+                          {values.length === 0 && (
+                            <p className="px-2 py-5 text-center text-sm text-slate-500">No options yet.</p>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             ) : view === "logs" ? (
@@ -687,7 +1028,7 @@ export default function Inventory() {
                           onChange={(event) => setVariationPreset(event.target.value)}
                           className={fieldClass}
                         >
-                          {presets.map((preset) => (
+                          {variationOptions.map((preset) => (
                             <option key={preset} value={preset}>
                               {preset}
                             </option>
@@ -701,7 +1042,7 @@ export default function Inventory() {
                           onChange={(event) => setVariationUnit(event.target.value)}
                           className={fieldClass}
                         >
-                          {units.map((unit) => (
+                          {unitOptions.map((unit) => (
                             <option key={unit} value={unit}>
                               {unit}
                             </option>
@@ -753,7 +1094,7 @@ export default function Inventory() {
                                   className={`${fieldClass} min-w-32 flex-1`}
                                   aria-label="Edit variation size"
                                 >
-                                  {presets.map((preset) => (
+                                  {variationOptions.map((preset) => (
                                     <option key={preset} value={preset}>
                                       {preset}
                                     </option>
@@ -769,7 +1110,7 @@ export default function Inventory() {
                                   className={`${fieldClass} min-w-28 flex-1`}
                                   aria-label="Edit variation unit"
                                 >
-                                  {units.map((unit) => (
+                                  {unitOptions.map((unit) => (
                                     <option key={unit} value={unit}>
                                       {unit}
                                     </option>
