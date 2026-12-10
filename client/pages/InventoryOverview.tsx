@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -62,6 +60,8 @@ const compact = (n: number) =>
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const dateInputClass =
   "h-10 rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 [color-scheme:dark]";
+
+const hoverCursor = { fill: "rgba(34, 211, 238, 0.08)" };
 
 const tooltipStyle = {
   backgroundColor: "#0f172a",
@@ -291,19 +291,13 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
         <Card title="Monthly Purchases" subtitle="Spend per month" className="lg:col-span-2">
           {monthlyHasData ? (
             <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={stats.months}>
-                <defs>
-                  <linearGradient id="purchaseFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.5} />
-                    <stop offset="100%" stopColor="#22d3ee" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+              <BarChart data={stats.months}>
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
-                <Area type="monotone" dataKey="total" name="Purchases" stroke="#22d3ee" strokeWidth={2} fill="url(#purchaseFill)" />
-              </AreaChart>
+                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Bar dataKey="total" name="Purchases" fill="#22d3ee" radius={[6, 6, 0, 0]} maxBarSize={56} />
+              </BarChart>
             </ResponsiveContainer>
           ) : (
             <Empty />
@@ -337,7 +331,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" horizontal={false} />
                 <XAxis type="number" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
                 <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={100} tickLine={false} />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#1e293b" }} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" radius={[0, 6, 6, 0]}>
                   {stats.topItems.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
@@ -357,7 +351,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "#1e293b" }} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" fill="#3b82f6" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
