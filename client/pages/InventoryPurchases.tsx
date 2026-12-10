@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
+import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
@@ -183,6 +185,7 @@ export default function InventoryPurchases({
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
   const [error, setError] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
   useEffect(() => {
     let cancelled = false;
@@ -471,7 +474,14 @@ export default function InventoryPurchases({
   };
 
   const addFirstLine = () => setLines((current) => [...current, createLine()]);
-  const purchasePager = usePagination(purchases);
+  const filteredPurchases = useMemo(() => {
+    const { from, to } = dateRangeKeys(dateRange);
+    return purchases.filter((purchase) => {
+      const day = localDateKey(purchase.purchasedAt);
+      return (!from || day >= from) && (!to || day <= to);
+    });
+  }, [purchases, dateRange]);
+  const purchasePager = usePagination(filteredPurchases);
   const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
   const selectedPurchaseLogs = selectedPurchaseId
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
@@ -503,6 +513,13 @@ export default function InventoryPurchases({
           {loadingPurchases ? (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-10 text-center text-slate-400">Loading purchase orders…</div>
           ) : purchases.length ? (
+            <div className="space-y-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-full space-y-2 text-sm font-medium text-slate-300 sm:w-72">
+                <span>Date range</span>
+                <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
+              </div>
+            </div>
             <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1080px] text-left text-sm">
@@ -520,6 +537,9 @@ export default function InventoryPurchases({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
+                    {!filteredPurchases.length && (
+                      <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-400">No purchases in this date range.</td></tr>
+                    )}
                     {purchasePager.pageItems.map((purchase) => (
                       <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
                         <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
@@ -560,6 +580,7 @@ export default function InventoryPurchases({
                 </table>
               </div>
               <TablePagination pager={purchasePager} />
+            </div>
             </div>
           ) : (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400 sm:py-16">

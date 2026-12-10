@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { format } from "date-fns";
-import { ArrowLeftRight, CalendarDays, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -43,39 +41,9 @@ type Props = {
 const fieldClass =
   "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20";
 
-function localDateKey(value: string) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
-}
-
 function formatQuantity(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 }
-
-const rangeCalendarClassNames = {
-  root: "p-3 text-white",
-  months: "flex",
-  month: "space-y-3",
-  month_caption: "flex h-8 items-center justify-center",
-  caption_label: "text-sm font-medium",
-  nav: "absolute inset-x-3 top-3 flex items-center justify-between",
-  button_previous:
-    "inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:bg-slate-800",
-  button_next:
-    "inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:bg-slate-800",
-  month_grid: "w-full border-collapse",
-  weekdays: "flex",
-  weekday: "w-9 text-center text-[0.8rem] font-normal text-slate-400",
-  week: "mt-2 flex w-full",
-  day: "h-9 w-9 p-0 text-center text-sm",
-  day_button: "h-9 w-9 rounded-md font-normal hover:bg-slate-800",
-  selected: "bg-cyan-600 text-white",
-  range_middle: "!bg-cyan-900/60 !text-white",
-  today: "font-semibold text-cyan-300",
-  outside: "text-slate-600",
-  hidden: "invisible",
-};
 
 export default function InventoryStockTransfer({ warehouses, stock, onStockChanged }: Props) {
   const [records, setRecords] = useState<TransferRecord[]>([]);
@@ -86,7 +54,6 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [storeFilter, setStoreFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const isAdmin = localStorage.getItem("userRole") === "admin";
 
   const loadRecords = useCallback(async () => {
@@ -118,8 +85,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   );
 
   const visibleRecords = useMemo(() => {
-    const fromDate = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : "";
-    const toDate = dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") : "";
+    const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
     return records.filter((record) => {
       if (storeFilter && record.fromWarehouseId !== storeFilter && record.toWarehouseId !== storeFilter) return false;
       if (categoryFilter && !record.lines.some((line) => line.category === categoryFilter)) return false;
@@ -224,36 +190,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         </label>
         <div className="space-y-2 text-sm font-medium text-slate-300">
           <span>Date range</span>
-          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-            <PopoverTrigger asChild>
-              <button type="button" className={`${fieldClass} flex items-center justify-between text-left`}>
-                <span className={dateRange?.from ? "text-white" : "text-slate-500"}>
-                  {dateRange?.from
-                    ? `${format(dateRange.from, "dd MMM yyyy")} - ${dateRange.to ? format(dateRange.to, "dd MMM yyyy") : "select end"}`
-                    : "All dates"}
-                </span>
-                <CalendarDays className="h-4 w-4 text-slate-400" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto border-slate-700 bg-slate-900 p-0 text-white">
-              <Calendar
-                mode="range"
-                selected={dateRange}
-                onSelect={setDateRange}
-                numberOfMonths={1}
-                defaultMonth={dateRange?.from}
-                classNames={rangeCalendarClassNames}
-              />
-              <div className="flex justify-between border-t border-slate-700 px-3 py-2">
-                <button type="button" onClick={() => setDateRange(undefined)} className="text-sm text-slate-400 hover:text-white">
-                  Clear
-                </button>
-                <button type="button" onClick={() => setDatePickerOpen(false)} className="text-sm font-medium text-cyan-300 hover:text-cyan-200">
-                  Done
-                </button>
-              </div>
-            </PopoverContent>
-          </Popover>
+          <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
         </div>
       </div>
 
