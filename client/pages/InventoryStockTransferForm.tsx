@@ -1,6 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowLeftRight, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Plus, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
@@ -25,6 +33,12 @@ type Props = {
 
 const fieldClass =
   "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 disabled:opacity-50";
+const inputClass =
+  "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
+const selectClass =
+  "h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20";
+const rowGridClass =
+  "grid grid-cols-[2fr_1.2fr_1.4fr_0.8fr_0.9fr_2.5rem] items-center gap-2";
 
 function toLocalDateTimeValue(date: Date) {
   const offset = date.getTimezoneOffset() * 60000;
@@ -190,124 +204,113 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
-          <div className="border-b border-slate-700 px-4 py-3 sm:px-6">
-            <h2 className="text-base font-semibold text-white">Products to transfer</h2>
-            <p className="text-sm text-slate-400">Add a product, choose its variation, and enter the quantity to move.</p>
+        <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-4">
+            <div>
+              <h2 className="font-semibold text-white">Products to transfer</h2>
+              <p className="mt-1 text-xs text-slate-400">Add a product, choose its variation, and enter the quantity to move.</p>
+            </div>
+            <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">{rows.length} rows</span>
           </div>
+
           {!fromId ? (
-            <p className="px-4 py-10 text-center text-sm text-slate-500 sm:px-6">Select a source location to load its stock.</p>
+            <p className="py-10 text-center text-sm text-slate-500">Select a source location to load its stock.</p>
           ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3">Product</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3">Variation</th>
-                      <th className="px-4 py-3">Unit</th>
-                      <th className="px-4 py-3 text-right">Qty</th>
-                      <th className="px-4 py-3 text-right"><span className="sr-only">Remove</span></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-700/80">
-                    {rows.map((row) => {
-                      const stockRow = findStockRow(row.key);
-                      return (
-                        <tr key={row.id} className="text-slate-200">
-                          <td className="px-4 py-3">
-                            <select
-                              value={row.productId}
-                              onChange={(event) => updateRow(row.id, { productId: event.target.value, key: "" })}
-                              aria-label="Product"
-                              className={`${fieldClass} min-w-[180px]`}
-                            >
-                              <option value="">Select product</option>
-                              {productOptions.map((product) => (
-                                <option key={product.id} value={product.id}>{product.name}</option>
+            <div className="overflow-x-auto">
+              <div className="min-w-[860px]">
+                <div className={`${rowGridClass} px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400`}>
+                  <span>Product</span><span>Category</span><span>Variation</span><span>Unit</span><span>Qty</span><span />
+                </div>
+                <div className="space-y-2">
+                  {rows.map((row) => {
+                    const stockRow = findStockRow(row.key);
+                    return (
+                      <div key={row.id} className={`${rowGridClass} rounded-lg border border-slate-700 bg-slate-950/30 p-2`}>
+                        <Select
+                          value={row.productId}
+                          onValueChange={(value) => updateRow(row.id, { productId: value, key: "" })}
+                        >
+                          <SelectTrigger aria-label="Product" className={selectClass}>
+                            <SelectValue placeholder="Select product" />
+                          </SelectTrigger>
+                          <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                            {productOptions.map((product) => (
+                              <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input readOnly value={stockRow?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Product category" />
+                        <Select
+                          value={row.key}
+                          onValueChange={(value) => updateRow(row.id, { key: value })}
+                          disabled={!row.productId}
+                        >
+                          <SelectTrigger aria-label="Product variation" className={selectClass}>
+                            <SelectValue placeholder={row.productId ? "Select variation" : "Select product"} />
+                          </SelectTrigger>
+                          <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                            {sourceRows
+                              .filter((entry) => entry.productId === row.productId)
+                              .map((entry) => (
+                                <SelectItem key={rowKey(entry)} value={rowKey(entry)}>
+                                  {entry.variation} (available {entry.quantity})
+                                </SelectItem>
                               ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-3 text-slate-400">{stockRow?.category || "—"}</td>
-                          <td className="px-4 py-3">
-                            <select
-                              value={row.key}
-                              disabled={!row.productId}
-                              onChange={(event) => updateRow(row.id, { key: event.target.value })}
-                              aria-label="Variation"
-                              className={`${fieldClass} min-w-[160px]`}
-                            >
-                              <option value="">Select variation</option>
-                              {sourceRows
-                                .filter((entry) => entry.productId === row.productId)
-                                .map((entry) => (
-                                  <option key={rowKey(entry)} value={rowKey(entry)}>
-                                    {entry.variation} (available {entry.quantity})
-                                  </option>
-                                ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-3 text-slate-400">{stockRow?.unit || "—"}</td>
-                          <td className="px-4 py-3 text-right">
-                            <input
-                              type="number"
-                              min={0}
-                              step="any"
-                              value={row.qty}
-                              onChange={(event) => updateRow(row.id, { qty: event.target.value })}
-                              aria-label="Quantity"
-                              className={`${fieldClass} w-28 text-right`}
-                            />
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}
-                              aria-label="Remove product row"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-red-500/60 hover:text-red-300"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot className="border-t border-slate-700 bg-slate-800/70 text-slate-200">
-                    <tr>
-                      <td colSpan={4} className="px-4 py-3 text-right text-xs uppercase tracking-wide text-slate-400">Total qty</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-cyan-300">{totalQuantity}</td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
+                          </SelectContent>
+                        </Select>
+                        <Input readOnly value={stockRow?.unit || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Unit" />
+                        <Input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={row.qty}
+                          onChange={(event) => updateRow(row.id, { qty: event.target.value })}
+                          aria-label="Quantity"
+                          className={inputClass}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}
+                          className="h-10 w-10 text-slate-400 hover:bg-red-950/50 hover:text-red-300"
+                          aria-label="Remove product row"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="border-t border-slate-700 px-4 py-3 sm:px-6">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!productOptions.length}
-                  onClick={() => setRows((current) => [...current, { id: crypto.randomUUID(), productId: "", key: "", qty: "" }])}
-                  className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
-                >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Product
-                </Button>
-              </div>
-            </>
+            </div>
           )}
-        </div>
+
+          {fromId && (
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!productOptions.length}
+                onClick={() => setRows((current) => [...current, { id: crypto.randomUUID(), productId: "", key: "", qty: "" }])}
+                className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add Product
+              </Button>
+              <p className="text-right text-base font-semibold text-white">Total qty: {totalQuantity}</p>
+            </div>
+          )}
+        </section>
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
           <Button type="button" variant="outline" onClick={onBack} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
             Cancel
           </Button>
-          <Button type="submit" disabled={saving || !sourceRows.length} className="bg-cyan-600 text-white hover:bg-cyan-500">
+          <Button type="submit" disabled={saving || !sourceRows.length} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400">
             <Save className="mr-2 h-4 w-4" />
             {saving ? "Saving..." : "Save transfer"}
           </Button>
