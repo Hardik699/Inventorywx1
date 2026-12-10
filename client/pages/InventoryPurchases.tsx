@@ -34,7 +34,12 @@ type PurchaseLine = {
   id: string;
   productId: string;
   query: string;
+  isNewProduct: boolean;
+  category: string;
+  customCategory: string;
   variationId: string;
+  newVariation: boolean;
+  variationName: string;
   unit: string;
   price: string;
   quantity: string;
@@ -90,7 +95,12 @@ function createLine(): PurchaseLine {
     id: `${Date.now()}-${Math.random()}`,
     productId: "",
     query: "",
+    isNewProduct: false,
+    category: "",
+    customCategory: "",
     variationId: "",
+    newVariation: false,
+    variationName: "",
     unit: "",
     price: "",
     quantity: "1",
@@ -107,13 +117,20 @@ function formatAmount(value: number) {
 type Props = {
   products: PurchaseProduct[];
   warehouses: PurchaseWarehouse[];
+  categories: string[];
   units: string[];
+  onSaveProducts: (
+    changes: { product: PurchaseProduct; before: PurchaseProduct | null }[],
+    categories: string[],
+  ) => void;
 };
 
 export default function InventoryPurchases({
   products,
   warehouses,
+  categories,
   units,
+  onSaveProducts,
 }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>(() =>
     readStored<Purchase[]>(purchaseStorageKey, []),
@@ -170,17 +187,24 @@ export default function InventoryPurchases({
 
   const savePurchase = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const complete = lines.length > 0 && lines.every(
-      (line) =>
-        line.productId &&
-        line.variationId &&
+    const complete = lines.length > 0 && lines.every((line) => {
+      const hasProduct = line.isNewProduct
+        ? line.query.trim() && (line.category === "__new_category" ? line.customCategory.trim() : line.category)
+        : line.productId;
+      const hasVariation = line.newVariation || line.isNewProduct
+        ? line.variationName.trim()
+        : line.variationId;
+      return (
+        hasProduct &&
+        hasVariation &&
         line.unit &&
         Number(line.quantity) > 0 &&
         Number.isFinite(Number(line.price)) &&
-        Number(line.price) >= 0,
-    );
+        Number(line.price) >= 0
+      );
+    });
     if (!complete) {
-      setError("Choose a product and variation, then enter a valid price and quantity for every row.");
+      setError("Choose or enter a product and variation, then enter a category, unit, valid price and quantity for every row.");
       return;
     }
     if (!vendor) {
@@ -194,24 +218,73 @@ export default function InventoryPurchases({
       return;
     }
 
+    const stagedProducts = [...products];
+    const changedProducts = new Map<string, { product: PurchaseProduct; before: PurchaseProduct | null }>();
+    const nextCategories = [...categories];
     const items = lines.map((line) => {
-      const product = products.find((item) => item.id === line.productId)!;
-      const variation = product.variations.find(
-        (item) => item.id === line.variationId,
-      )!;
+      const selectedCategory = line.category === "__new_category" ? line.customCategory.trim() : line.category;
+      let product = line.isNewProduct
+        ? stagedProducts.find(
+            (item) => item.name.toLowerCase() === line.query.trim().toLowerCase() &&
+              item.category === selectedCategory,
+          )
+        : stagedProducts.find((item) => item.id === line.productId);
+
+      if (!product) {
+        const category = selectedCategory;
+        const highestId = stagedProducts.reduce((highest, item) => {
+          const match = item.id.match(/^PRD-(\d+)$/);
+          return match ? Math.max(highest, Number(match[1])) : highest;
+        }, 0);
+        product = {
+          id: `PRD-${String(highestId + 1).padStart(4, "0")}`,
+          name: line.query.trim(),
+          category,
+          variations: [],
+        };
+        stagedProducts.push(product);
+        changedProducts.set(product.id, { product, before: null });
+        if (!nextCategories.some((item) => item.toLowerCase() === category.toLowerCase())) {
+          nextCategories.push(category);
+        }
+      }
+
+      let savedProduct = product;
+      const variationName = line.newVariation || line.isNewProduct
+        ? line.variationName.trim()
+        : product.variations.find((item) => item.id === line.variationId)?.preset || "";
+      let variation = product.variations.find(
+        (item) => item.preset.toLowerCase() === variationName.toLowerCase() && item.unit === line.unit,
+      );
+      if (!variation) {
+        variation = {
+          id: `${Date.now()}-${Math.random()}`,
+          preset: variationName,
+          unit: line.unit,
+          price: line.price,
+        };
+        savedProduct = { ...product, variations: [...product.variations, variation] };
+        const previous = changedProducts.get(product.id)?.before ?? products.find((item) => item.id === product.id) ?? null;
+        changedProducts.set(product.id, { product: savedProduct, before: previous });
+        const index = stagedProducts.findIndex((item) => item.id === product!.id);
+        stagedProducts[index] = savedProduct;
+      }
+
       const quantity = Number(line.quantity);
       const price = Number(line.price);
       return {
-        productId: product.id,
-        productName: product.name,
-        category: product.category,
-        variation: variation.preset,
+        productId: savedProduct.id,
+        productName: savedProduct.name,
+        category: savedProduct.category,
+        variation: variationName,
         unit: line.unit,
         price,
         quantity,
         total: price * quantity,
       };
     });
+
+    onSaveProducts([...changedProducts.values()], nextCategories);
 
     const purchase: Purchase = {
       id: `${Date.now()}-${Math.random()}`,
@@ -430,65 +503,83 @@ export default function InventoryPurchases({
                             <Input
                               value={line.query}
                               onChange={(event) => {
-                                updateLine(line.id, { query: event.target.value, productId: "", variationId: "", unit: "", price: "" });
+                                const value = event.target.value;
+                                const match = products.find((item) => item.name === value);
+                                const firstVariation = match?.variations[0];
+                                updateLine(line.id, match ? {
+                                  query: value,
+                                  productId: match.id,
+                                  isNewProduct: false,
+                                  category: match.category,
+                                  variationId: firstVariation?.id || "",
+                                  newVariation: false,
+                                  variationName: "",
+                                  unit: firstVariation?.unit || units[0] || "",
+                                  price: firstVariation?.price || "",
+                                } : {
+                                  query: value,
+                                  productId: "",
+                                  isNewProduct: true,
+                                  category: "",
+                                  customCategory: "",
+                                  variationId: "",
+                                  newVariation: true,
+                                  variationName: "",
+                                  unit: "",
+                                  price: "",
+                                });
                               }}
-                              placeholder="Search product name"
+                              list={`purchase-products-${line.id}`}
+                              placeholder="Search or enter product name"
                               className={inputClass}
                               aria-label="Search product"
                               autoComplete="off"
                             />
-                            {line.query && !product && suggestions.length > 0 && (
-                              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-auto rounded-lg border border-slate-600 bg-slate-900 p-1 shadow-xl">
-                                {suggestions.map((suggestion) => (
-                                  <button
-                                    key={suggestion.id}
-                                    type="button"
-                                    onClick={() => {
-                                      const firstVariation = suggestion.variations[0];
-                                      updateLine(line.id, {
-                                        productId: suggestion.id,
-                                        query: suggestion.name,
-                                        variationId: firstVariation?.id || "",
-                                        unit: firstVariation?.unit || units[0] || "",
-                                        price: firstVariation?.price || "",
-                                      });
-                                    }}
-                                    className="flex w-full flex-col rounded-md px-3 py-2 text-left hover:bg-slate-800"
-                                  >
-                                    <span className="text-sm text-white">{suggestion.name}</span>
-                                    <span className="text-xs text-slate-400">{suggestion.category} · {suggestion.id}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                            {line.query && !product && suggestions.length === 0 && (
-                              <p className="absolute left-0 right-0 top-full z-20 mt-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-400">No matching products found.</p>
-                            )}
-                          </div>
-                          <Input readOnly value={product?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Product category" />
-                          <Select
-                            value={line.variationId}
-                            onValueChange={(value) => {
-                              const variation = product?.variations.find((item) => item.id === value);
-                              updateLine(line.id, {
-                                variationId: value,
-                                unit: variation?.unit || line.unit,
-                                price: variation?.price || line.price,
-                              });
-                            }}
-                            disabled={!product || product.variations.length === 0}
-                          >
-                            <SelectTrigger aria-label="Product variation" className={selectClass}>
-                              <SelectValue placeholder={product ? "No variations" : "Select product"} />
-                            </SelectTrigger>
-                            <SelectContent className="border-slate-700 bg-slate-900 text-white">
-                              {product?.variations.map((variation) => (
-                                <SelectItem key={variation.id} value={variation.id} className="focus:bg-slate-800 focus:text-cyan-300">
-                                  {variation.preset}
-                                </SelectItem>
+                            <datalist id={`purchase-products-${line.id}`}>
+                              {suggestions.map((suggestion) => (
+                                <option key={suggestion.id} value={suggestion.name} label={`${suggestion.category} · ${suggestion.id}`} />
                               ))}
-                            </SelectContent>
-                          </Select>
+                            </datalist>
+                          </div>
+                          {line.isNewProduct ? (
+                            <div className="space-y-1">
+                              <Select value={line.category} onValueChange={(value) => updateLine(line.id, value === "__new_category" ? { category: "__new_category", customCategory: "" } : { category: value, customCategory: "" })}>
+                                <SelectTrigger aria-label="Product category" className={selectClass}><SelectValue placeholder="Category" /></SelectTrigger>
+                                <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                                  {categories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                                  <SelectItem value="__new_category">+ Add new</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              {line.category === "__new_category" && <Input value={line.customCategory} onChange={(event) => updateLine(line.id, { customCategory: event.target.value })} placeholder="New category" className={inputClass} aria-label="New category" />}
+                            </div>
+                          ) : (
+                            <Input readOnly value={product?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Product category" />
+                          )}
+                          {line.newVariation || line.isNewProduct ? (
+                            <Input value={line.variationName} onChange={(event) => updateLine(line.id, { variationName: event.target.value })} placeholder="Variation (e.g. 270 gms)" className={inputClass} aria-label="New variation" />
+                          ) : (
+                            <Select
+                              value={line.variationId}
+                              onValueChange={(value) => {
+                                if (value === "__new_variation") {
+                                  updateLine(line.id, { newVariation: true, variationId: "", variationName: "" });
+                                  return;
+                                }
+                                const variation = product?.variations.find((item) => item.id === value);
+                                updateLine(line.id, { variationId: value, unit: variation?.unit || line.unit, price: variation?.price || line.price });
+                              }}
+                              disabled={!product}
+                            >
+                              <SelectTrigger aria-label="Product variation" className={selectClass}>
+                                <SelectValue placeholder={product ? "Add variation" : "Select product"} />
+                              </SelectTrigger>
+                              <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                                {product?.variations.map((variation) => <SelectItem key={variation.id} value={variation.id}>{variation.preset}</SelectItem>)}
+                                {product && <SelectItem value="__new_variation">+ Add new variation</SelectItem>}
+                              </SelectContent>
+                            </Select>
+                          )}
+                          {line.newVariation && !line.isNewProduct && <Button type="button" variant="ghost" onClick={() => updateLine(line.id, { newVariation: false, variationName: "" })} className="h-7 px-2 text-xs text-slate-400">Choose existing</Button>}
                           <Select value={line.unit} onValueChange={(value) => updateLine(line.id, { unit: value })}>
                             <SelectTrigger aria-label="Unit" className={selectClass}><SelectValue placeholder="Unit" /></SelectTrigger>
                             <SelectContent className="border-slate-700 bg-slate-900 text-white">

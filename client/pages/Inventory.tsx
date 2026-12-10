@@ -826,7 +826,26 @@ export default function Inventory() {
               <InventoryPurchases
                 products={products}
                 warehouses={warehouses}
+                categories={categories}
                 units={unitOptions}
+                onSaveProducts={(changes, nextCategories) => {
+                  setProducts((current) => current
+                    .map((product) => changes.find((change) => change.product.id === product.id)?.product || product)
+                    .concat(changes.filter((change) => !change.before).map((change) => change.product)));
+                  setCategories(nextCategories);
+                  setLogs((current) => [
+                    ...changes.map(({ product, before }) => ({
+                      id: `${Date.now()}-${Math.random()}`,
+                      productId: product.id,
+                      action: before ? "updated" as const : "created" as const,
+                      actor: getLogActor(),
+                      timestamp: new Date().toISOString(),
+                      before,
+                      after: product,
+                    })),
+                    ...current,
+                  ]);
+                }}
               />
             ) : view === "warehouses" ? (
               <section>
