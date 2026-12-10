@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { InventoryTransfer } from "../models/InventoryTransfer";
+import { InventoryCounter } from "../models/InventoryCounter";
 import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 import { balanceKey, computeStockBalances } from "../lib/inventory-stock";
 
@@ -20,7 +21,6 @@ const lineSchema = z.object({
   gramWeight: z.number().min(0),
 });
 const transferSchema = z.object({
-  challanNumber: z.string().trim().min(1),
   fromWarehouseId: z.string().min(1),
   fromWarehouseName: z.string().min(1),
   toWarehouseId: z.string().min(1),
@@ -30,6 +30,16 @@ const transferSchema = z.object({
 });
 
 const roundWeight = (value: number) => Math.round(value * 1000) / 1000;
+
+async function nextTransferId() {
+  const year = new Date().getFullYear();
+  const counter = await InventoryCounter.findOneAndUpdate(
+    { key: `transfer-${year}` },
+    { $inc: { sequence: 1 } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  return `ST-${year}-${String(counter.sequence).padStart(5, "0")}`;
+}
 
 const listTransfers: RequestHandler = async (_req, res) => {
   try {
@@ -56,12 +66,11 @@ const listTransfers: RequestHandler = async (_req, res) => {
   }
 };
 
-const createTransfer: RequestHandler = async (req, res) => {
-  const parsed = transferSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ success: false, error: "Invalid stock transfer data." });
-  const transfer = parsed.data;
+type TransferInput = z.infer<typeof transferSchema>;
+
+async function prepareTransfer(transfer: TransferInput) {
   if (transfer.fromWarehouseId === transfer.toWarehouseId) {
-    return res.status(400).json({ success: false, error: "Choose different source and destination locations." });
+    return { error: "Choose different source and destination locations." };
   }
 
   const lines = transfer.lines.map((line) => {
@@ -73,35 +82,47 @@ const createTransfer: RequestHandler = async (req, res) => {
     };
   });
   if (lines.some((line) => line.totalQuantity <= 0)) {
-    return res.status(400).json({ success: false, error: "Every product must have a quantity above zero." });
+    return { error: "Every product must have a quantity above zero." };
   }
 
+  const balances = new Map((await computeStockBalances()).map((balance) => [balanceKey(balance), balance.quantity]));
+  const checkedLines = lines.map((line) => ({
+    ...line,
+    available: balances.get(balanceKey({ productId: line.productId, warehouseId: transfer.fromWarehouseId, variation: line.variation, unit: line.unit })) ?? 0,
+  }));
+  const shortLine = checkedLines.find((line) => line.totalQuantity > line.available);
+  if (shortLine) {
+    return { error: `${shortLine.productName} ${shortLine.variation} has only ${shortLine.available} available.` };
+  }
+
+  return {
+    lines: checkedLines,
+    totalQuantity: checkedLines.reduce((sum, line) => sum + line.totalQuantity, 0),
+    totalWeightKg: roundWeight(checkedLines.reduce((sum, line) => sum + line.totalWeightKg, 0)),
+  };
+}
+
+const createTransfer: RequestHandler = async (req, res) => {
+  const parsed = transferSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Invalid stock transfer data." });
+  const transfer = parsed.data;
+
   try {
-    const balances = new Map((await computeStockBalances()).map((balance) => [balanceKey(balance), balance.quantity]));
-    const checkedLines = lines.map((line) => ({
-      ...line,
-      available: balances.get(balanceKey({ productId: line.productId, warehouseId: transfer.fromWarehouseId, variation: line.variation, unit: line.unit })) ?? 0,
-    }));
-    const shortLine = checkedLines.find((line) => line.totalQuantity > line.available);
-    if (shortLine) {
-      return res.status(400).json({
-        success: false,
-        error: `${shortLine.productName} ${shortLine.variation} has only ${shortLine.available} available.`,
-      });
-    }
+    const prepared = await prepareTransfer(transfer);
+    if ("error" in prepared) return res.status(400).json({ success: false, error: prepared.error });
 
     const actor = (req as InventoryAuthenticatedRequest).inventoryUsername || "Unknown user";
     await InventoryTransfer.create({
-      challanNumber: transfer.challanNumber,
+      challanNumber: await nextTransferId(),
       fromWarehouseId: transfer.fromWarehouseId,
       fromWarehouseName: transfer.fromWarehouseName,
       toWarehouseId: transfer.toWarehouseId,
       toWarehouseName: transfer.toWarehouseName,
       transferredAt: transfer.transferredAt,
       recordedBy: actor,
-      totalQuantity: checkedLines.reduce((sum, line) => sum + line.totalQuantity, 0),
-      totalWeightKg: roundWeight(checkedLines.reduce((sum, line) => sum + line.totalWeightKg, 0)),
-      lines: checkedLines,
+      totalQuantity: prepared.totalQuantity,
+      totalWeightKg: prepared.totalWeightKg,
+      lines: prepared.lines,
     });
     res.status(201).json({ success: true });
   } catch (error) {
@@ -109,6 +130,44 @@ const createTransfer: RequestHandler = async (req, res) => {
     res.status(duplicate ? 409 : 500).json({
       success: false,
       error: duplicate ? "This challan number already exists." : "Could not save stock transfer.",
+    });
+  }
+};
+
+const updateTransfer: RequestHandler = async (req, res) => {
+  const id = req.params.id;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
+  const parsed = transferSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Invalid stock transfer data." });
+  const transfer = parsed.data;
+
+  try {
+    const existing = await InventoryTransfer.findById(id);
+    if (!existing) return res.status(404).json({ success: false, error: "Transfer not found." });
+    if (existing.status !== "Pending") {
+      return res.status(400).json({ success: false, error: "Only pending transfers can be edited." });
+    }
+
+    const prepared = await prepareTransfer(transfer);
+    if ("error" in prepared) return res.status(400).json({ success: false, error: prepared.error });
+
+    existing.set({
+      fromWarehouseId: transfer.fromWarehouseId,
+      fromWarehouseName: transfer.fromWarehouseName,
+      toWarehouseId: transfer.toWarehouseId,
+      toWarehouseName: transfer.toWarehouseName,
+      transferredAt: transfer.transferredAt,
+      totalQuantity: prepared.totalQuantity,
+      totalWeightKg: prepared.totalWeightKg,
+      lines: prepared.lines,
+    });
+    await existing.save();
+    res.json({ success: true });
+  } catch (error) {
+    const duplicate = typeof error === "object" && error !== null && "code" in error && error.code === 11000;
+    res.status(duplicate ? 409 : 500).json({
+      success: false,
+      error: duplicate ? "This challan number already exists." : "Could not update stock transfer.",
     });
   }
 };
@@ -160,6 +219,7 @@ const deleteTransfer: RequestHandler = async (req, res) => {
 
 router.get("/", listTransfers);
 router.post("/", createTransfer);
+router.put("/:id", updateTransfer);
 router.patch("/:id/complete", completeTransfer);
 router.delete("/:id", deleteTransfer);
 

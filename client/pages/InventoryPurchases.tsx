@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
+import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
@@ -182,7 +184,9 @@ export default function InventoryPurchases({
   const [invoice, setInvoice] = useState("");
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
+  const [openSuggestionLineId, setOpenSuggestionLineId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +259,33 @@ export default function InventoryPurchases({
     setLines((current) =>
       current.map((line) => (line.id === id ? { ...line, ...changes } : line)),
     );
+  };
+
+  const setProductQuery = (lineId: string, value: string) => {
+    const match = products.find((item) => item.name === value);
+    const firstVariation = match?.variations[0];
+    updateLine(lineId, match ? {
+      query: value,
+      productId: match.id,
+      isNewProduct: false,
+      category: match.category,
+      variationId: firstVariation?.id || "",
+      newVariation: false,
+      variationName: "",
+      unit: firstVariation?.unit || units[0] || "",
+      price: firstVariation?.price || "",
+    } : {
+      query: value,
+      productId: "",
+      isNewProduct: true,
+      category: "",
+      customCategory: "",
+      variationId: "",
+      newVariation: true,
+      variationName: "",
+      unit: "",
+      price: "",
+    });
   };
 
   const addVendor = () => {
@@ -369,6 +400,18 @@ export default function InventoryPurchases({
       };
     });
 
+    const seenPairs = new Set<string>();
+    const duplicate = items.find((item) => {
+      const key = `${item.productId}::${item.variation.trim().toLowerCase()}`;
+      if (seenPairs.has(key)) return true;
+      seenPairs.add(key);
+      return false;
+    });
+    if (duplicate) {
+      setError(`${duplicate.productName} (${duplicate.variation}) is already in this purchase. Change its quantity instead of adding it twice.`);
+      return;
+    }
+
     const payload = {
       warehouseId: warehouse.id,
       warehouseName: warehouse.name,
@@ -459,7 +502,14 @@ export default function InventoryPurchases({
   };
 
   const addFirstLine = () => setLines((current) => [...current, createLine()]);
-  const purchasePager = usePagination(purchases);
+  const filteredPurchases = useMemo(() => {
+    const { from, to } = dateRangeKeys(dateRange);
+    return purchases.filter((purchase) => {
+      const day = localDateKey(purchase.purchasedAt);
+      return (!from || day >= from) && (!to || day <= to);
+    });
+  }, [purchases, dateRange]);
+  const purchasePager = usePagination(filteredPurchases);
   const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
   const selectedPurchaseLogs = selectedPurchaseId
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
@@ -491,9 +541,16 @@ export default function InventoryPurchases({
           {loadingPurchases ? (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-10 text-center text-slate-400">Loading purchase orders…</div>
           ) : purchases.length ? (
+            <div className="space-y-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-full space-y-2 text-sm font-medium text-slate-300 sm:w-72">
+                <span>Date range</span>
+                <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
+              </div>
+            </div>
             <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1080px] text-left text-sm">
+                <table className="w-full min-w-[960px] text-left text-sm">
                   <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
                     <tr>
                       <th className="px-4 py-3">Purchase ID</th>
@@ -501,29 +558,24 @@ export default function InventoryPurchases({
                       <th className="px-4 py-3">Date</th>
                       <th className="px-4 py-3">Warehouse</th>
                       <th className="px-4 py-3">Vendor</th>
-                      <th className="px-4 py-3">Items</th>
                       <th className="px-4 py-3">Total</th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/80">
+                    {!filteredPurchases.length && (
+                      <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">No purchases in this date range.</td></tr>
+                    )}
                     {purchasePager.pageItems.map((purchase) => (
-                      <tr key={purchase.purchaseId} className="text-slate-200 hover:bg-slate-800/40">
+                      <tr key={purchase.purchaseId} onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("detail"); }} className="cursor-pointer text-slate-200 hover:bg-slate-800/40">
                         <td className="whitespace-nowrap px-4 py-4 font-mono text-cyan-300">{purchase.purchaseId}</td>
-                        <td className="px-4 py-4 font-medium text-white">
-                          <button type="button" onClick={() => { setSelectedPurchaseId(purchase.purchaseId); setView("detail"); }} className="text-left hover:text-cyan-300 focus-visible:outline-none focus-visible:underline" aria-label={`Open purchase ${purchase.invoice}`}>
-                            {purchase.invoice}
-                          </button>
-                        </td>
+                        <td className="px-4 py-4 font-medium text-white">{purchase.invoice}</td>
                         <td className="whitespace-nowrap px-4 py-4 text-slate-300">
                           {new Date(purchase.purchasedAt).toLocaleString()}
                         </td>
                         <td className="px-4 py-4 text-slate-300">{purchase.warehouseName}</td>
                         <td className="px-4 py-4 text-slate-300">{purchase.vendor}</td>
-                        <td className="px-4 py-4 text-slate-300">
-                          {purchase.items.map((item) => `${item.productName} (${item.quantity})`).join(", ")}
-                        </td>
                         <td className="whitespace-nowrap px-4 py-4 font-semibold text-white">{formatAmount(purchase.total)}</td>
                         <td className="px-4 py-4">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${purchase.status === "Approved" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>{purchase.status}</span>
@@ -548,6 +600,7 @@ export default function InventoryPurchases({
                 </table>
               </div>
               <TablePagination pager={purchasePager} />
+            </div>
             </div>
           ) : (
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-12 text-center text-slate-400 sm:py-16">
@@ -713,9 +766,9 @@ export default function InventoryPurchases({
                 </div>
                 <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">{lines.length} rows</span>
               </div>
-              <div className="overflow-x-auto">
-                <div className="min-w-[1120px]">
-                  <div className="grid grid-cols-[2fr_1fr_1.3fr_0.8fr_0.9fr_0.8fr_0.9fr_2.5rem] gap-2 px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+              <div>
+                <div>
+                  <div className="hidden gap-2 px-2 pb-2 text-xs font-medium uppercase tracking-wide text-slate-400 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_2.5rem]">
                     <span>Product</span><span>Category</span><span>Variation</span><span>Unit</span><span>Price</span><span>Qty</span><span>Total</span><span />
                   </div>
                   <div className="space-y-2">
@@ -723,51 +776,40 @@ export default function InventoryPurchases({
                       const product = products.find((item) => item.id === line.productId);
                       const suggestions = products.filter((item) =>
                         item.name.toLowerCase().includes(line.query.trim().toLowerCase()),
-                      ).slice(0, 8);
+                      );
                       const rowTotal = (Number(line.price) || 0) * (Number(line.quantity) || 0);
                       return (
-                        <div key={line.id} className="grid grid-cols-[2fr_1fr_1.3fr_0.8fr_0.9fr_0.8fr_0.9fr_2.5rem] items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/30 p-2">
+                        <div key={line.id} className="grid items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/30 p-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_2.5rem]">
                           <div className="relative">
                             <Input
                               value={line.query}
-                              onChange={(event) => {
-                                const value = event.target.value;
-                                const match = products.find((item) => item.name === value);
-                                const firstVariation = match?.variations[0];
-                                updateLine(line.id, match ? {
-                                  query: value,
-                                  productId: match.id,
-                                  isNewProduct: false,
-                                  category: match.category,
-                                  variationId: firstVariation?.id || "",
-                                  newVariation: false,
-                                  variationName: "",
-                                  unit: firstVariation?.unit || units[0] || "",
-                                  price: firstVariation?.price || "",
-                                } : {
-                                  query: value,
-                                  productId: "",
-                                  isNewProduct: true,
-                                  category: "",
-                                  customCategory: "",
-                                  variationId: "",
-                                  newVariation: true,
-                                  variationName: "",
-                                  unit: "",
-                                  price: "",
-                                });
-                              }}
-                              list={`purchase-products-${line.id}`}
+                              onChange={(event) => setProductQuery(line.id, event.target.value)}
+                              onFocus={() => setOpenSuggestionLineId(line.id)}
+                              onBlur={() => setOpenSuggestionLineId(null)}
                               placeholder="Search or enter product name"
                               className={inputClass}
                               aria-label="Search product"
                               autoComplete="off"
                             />
-                            <datalist id={`purchase-products-${line.id}`}>
-                              {suggestions.map((suggestion) => (
-                                <option key={suggestion.id} value={suggestion.name} label={`${suggestion.category} · ${suggestion.id}`} />
-                              ))}
-                            </datalist>
+                            {openSuggestionLineId === line.id && suggestions.length > 0 && (
+                              <div className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-slate-700 bg-slate-900 p-1 text-white shadow-lg">
+                                {suggestions.map((suggestion) => (
+                                  <button
+                                    key={suggestion.id}
+                                    type="button"
+                                    onMouseDown={(event) => {
+                                      event.preventDefault();
+                                      setProductQuery(line.id, suggestion.name);
+                                      setOpenSuggestionLineId(null);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm text-white hover:bg-slate-800 focus:bg-slate-800 focus:outline-none"
+                                  >
+                                    <span className="truncate">{suggestion.name}</span>
+                                    <span className="shrink-0 text-xs text-slate-400">{suggestion.category}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                           {line.isNewProduct ? (
                             <div className="space-y-1">

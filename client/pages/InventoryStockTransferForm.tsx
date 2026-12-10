@@ -24,9 +24,18 @@ type StockBalance = {
 };
 type TransferRow = { id: string; productId: string; key: string; qty: string };
 
+type EditableTransfer = {
+  id: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  transferredAt: string;
+  lines: { productId: string; variation: string; unit: string; totalQuantity: number }[];
+};
+
 type Props = {
   warehouses: Warehouse[];
   stock: StockBalance[];
+  transfer?: EditableTransfer;
   onBack: () => void;
   onSaved: () => void;
 };
@@ -45,7 +54,7 @@ function toLocalDateTimeValue(date: Date) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
-function rowKey(row: StockBalance) {
+function rowKey(row: Pick<StockBalance, "productId" | "variation" | "unit">) {
   return `${row.productId}|${row.variation}|${row.unit}`;
 }
 
@@ -54,12 +63,20 @@ function toNumber(value: string) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-export default function InventoryStockTransferForm({ warehouses, stock, onBack, onSaved }: Props) {
-  const [fromId, setFromId] = useState(() => (warehouses.length === 1 ? warehouses[0].id : ""));
-  const [toId, setToId] = useState("");
-  const [transferredAt, setTransferredAt] = useState(() => toLocalDateTimeValue(new Date()));
-  const [challanNumber, setChallanNumber] = useState("");
-  const [rows, setRows] = useState<TransferRow[]>([]);
+export default function InventoryStockTransferForm({ warehouses, stock, transfer, onBack, onSaved }: Props) {
+  const [fromId, setFromId] = useState(() => transfer?.fromWarehouseId ?? (warehouses.length === 1 ? warehouses[0].id : ""));
+  const [toId, setToId] = useState(() => transfer?.toWarehouseId ?? "");
+  const [transferredAt, setTransferredAt] = useState(() =>
+    toLocalDateTimeValue(transfer ? new Date(transfer.transferredAt) : new Date()),
+  );
+  const [rows, setRows] = useState<TransferRow[]>(() =>
+    (transfer?.lines ?? []).map((line) => ({
+      id: crypto.randomUUID(),
+      productId: line.productId,
+      key: rowKey(line),
+      qty: String(line.totalQuantity),
+    })),
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -97,7 +114,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
     if (!to) return setError("Select a destination store or warehouse.");
     if (from.id === to.id) return setError("Choose different source and destination locations.");
     if (!transferredAt) return setError("Select the transfer date and time.");
-    if (!challanNumber.trim()) return setError("Enter the transfer ID.");
 
     const lines = rows.flatMap((row) => {
       const stockRow = findStockRow(row.key);
@@ -119,19 +135,21 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
 
     setSaving(true);
     try {
-      const response = await inventoryFetch("/api/inventory/stock-transfers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          challanNumber: challanNumber.trim(),
-          fromWarehouseId: from.id,
-          fromWarehouseName: from.name,
-          toWarehouseId: to.id,
-          toWarehouseName: to.name,
-          transferredAt: new Date(transferredAt).toISOString(),
-          lines,
-        }),
-      });
+      const response = await inventoryFetch(
+        transfer ? `/api/inventory/stock-transfers/${transfer.id}` : "/api/inventory/stock-transfers",
+        {
+          method: transfer ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fromWarehouseId: from.id,
+            fromWarehouseName: from.name,
+            toWarehouseId: to.id,
+            toWarehouseName: to.name,
+            transferredAt: new Date(transferredAt).toISOString(),
+            lines,
+          }),
+        },
+      );
       if (redirectIfInventorySessionMissing(response)) return;
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) {
@@ -207,10 +225,6 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
             <label className="space-y-2 text-sm font-medium text-slate-300">
               Transfer date & time *
               <input type="datetime-local" value={transferredAt} onChange={(event) => setTransferredAt(event.target.value)} className={fieldClass} />
-            </label>
-            <label className="space-y-2 text-sm font-medium text-slate-300">
-              Transfer ID *
-              <input value={challanNumber} onChange={(event) => setChallanNumber(event.target.value)} placeholder="Enter transfer ID" className={fieldClass} />
             </label>
           </div>
         </div>
@@ -323,7 +337,7 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
           </Button>
           <Button type="submit" disabled={saving || !sourceRows.length} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400">
             <Save className="mr-2 h-4 w-4" />
-            {saving ? "Saving..." : "Save transfer"}
+            {saving ? "Saving..." : transfer ? "Update transfer" : "Save transfer"}
           </Button>
         </div>
       </form>

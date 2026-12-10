@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
+import InventoryClosingStockDetail, { type ClosingStockRecord } from "@/pages/InventoryClosingStockDetail";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
@@ -22,26 +23,6 @@ type StockBalance = {
   unit: string;
   quantity: number;
 };
-type ClosingStockLine = {
-  productId: string;
-  productName: string;
-  category: string;
-  variation: string;
-  unit: string;
-  systemQuantity: number;
-  countedQuantity: number;
-};
-type ClosingStockRecord = {
-  id: string;
-  warehouseId: string;
-  warehouseName: string;
-  recordedBy: string;
-  recordedAt: string;
-  status: "Pending" | "Approved";
-  approvedBy: string;
-  approvedAt: string;
-  lines: ClosingStockLine[];
-};
 
 type Props = {
   products: Product[];
@@ -55,7 +36,10 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<ClosingStockRecord | null>(null);
   const [approvingId, setApprovingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
+  const [viewingRecord, setViewingRecord] = useState<ClosingStockRecord | null>(null);
   const isAdmin = localStorage.getItem("userRole") === "admin";
   const recordPager = usePagination(records);
 
@@ -102,16 +86,45 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
     }
   }
 
-  if (adding) {
+  async function deleteRecord(id: string) {
+    if (!window.confirm(`Delete closing stock ${id}?`)) return;
+    setDeletingId(id);
+    setLoadError("");
+    try {
+      const response = await inventoryFetch(`/api/inventory/closing-stock/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (redirectIfInventorySessionMissing(response)) return;
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        setLoadError(data?.error || "Could not delete closing stock.");
+        return;
+      }
+      await loadRecords();
+    } catch {
+      setLoadError("Could not reach the server. Try again.");
+    } finally {
+      setDeletingId("");
+    }
+  }
+
+  if (viewingRecord) {
+    return <InventoryClosingStockDetail record={viewingRecord} onBack={() => setViewingRecord(null)} />;
+  }
+
+  if (adding || editingRecord) {
+    const closeForm = () => {
+      setAdding(false);
+      setEditingRecord(null);
+    };
     return (
       <InventoryClosingStockForm
         products={products}
         warehouses={warehouses}
         stock={stock}
         defaultRecordedBy={localStorage.getItem("currentUser")?.trim() || ""}
-        onBack={() => setAdding(false)}
+        existing={editingRecord ?? undefined}
+        onBack={closeForm}
         onSaved={() => {
-          setAdding(false);
+          closeForm();
           loadRecords();
         }}
       />
@@ -156,7 +169,11 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
             </thead>
             <tbody className="divide-y divide-slate-700/80">
               {recordPager.pageItems.map((record) => (
-                <tr key={record.id} className="text-slate-200">
+                <tr
+                  key={record.id}
+                  onClick={() => setViewingRecord(record)}
+                  className="cursor-pointer text-slate-200 hover:bg-slate-800/50"
+                >
                   <td className="px-4 py-3">{new Date(record.recordedAt).toLocaleString("en-IN")}</td>
                   <td className="px-4 py-3 font-mono text-xs text-cyan-300">{record.id}</td>
                   <td className="px-4 py-3">{record.warehouseName}</td>
@@ -169,12 +186,46 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
                           <p className="text-xs text-slate-500">by {record.approvedBy}</p>
                         )}
                       </div>
+                      {record.status !== "Approved" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditingRecord(record);
+                          }}
+                          aria-label={`Edit closing ${record.id}`}
+                          className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                        >
+                          <Pencil className="mr-2 h-4 w-4" /> Edit
+                        </Button>
+                      )}
+                      {record.status !== "Approved" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={deletingId === record.id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            deleteRecord(record.id);
+                          }}
+                          aria-label={`Delete closing ${record.id}`}
+                          className="border-red-500/50 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200"
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" /> {deletingId === record.id ? "Deleting..." : "Delete"}
+                        </Button>
+                      )}
                       {record.status !== "Approved" && isAdmin && (
                         <Button
                           type="button"
                           size="sm"
                           disabled={approvingId === record.id}
-                          onClick={() => approveRecord(record.id)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            approveRecord(record.id);
+                          }}
                           className="bg-emerald-600 text-white hover:bg-emerald-500"
                         >
                           {approvingId === record.id ? "Approving..." : "Approve"}

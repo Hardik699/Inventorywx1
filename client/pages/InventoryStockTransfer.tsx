@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CheckCircle2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
+import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -16,6 +18,15 @@ type StockBalance = {
   unit: string;
   quantity: number;
 };
+type TransferLine = {
+  productId: string;
+  productName: string;
+  category: string;
+  variation: string;
+  unit: string;
+  totalQuantity: number;
+  totalWeightKg: number;
+};
 type TransferRecord = {
   id: string;
   challanNumber: string;
@@ -24,9 +35,11 @@ type TransferRecord = {
   toWarehouseId: string;
   toWarehouseName: string;
   transferredAt: string;
+  recordedBy: string;
   status: "Pending" | "Completed";
   totalQuantity: number;
   totalWeightKg: number;
+  lines: TransferLine[];
 };
 
 type Props = {
@@ -35,17 +48,17 @@ type Props = {
   onStockChanged: () => void;
 };
 
-const fieldClass =
-  "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20";
-
-function localDateKey(value: string) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
-}
-
 function formatQuantity(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function DetailItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className="mt-1 text-slate-100">{value}</dd>
+    </div>
+  );
 }
 
 export default function InventoryStockTransfer({ warehouses, stock, onStockChanged }: Props) {
@@ -54,10 +67,11 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [adding, setAdding] = useState(false);
-  const [storeFilter, setStoreFilter] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [editingRecord, setEditingRecord] = useState<TransferRecord | null>(null);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const isAdmin = localStorage.getItem("userRole") === "admin";
+  const selectedRecord = records.find((record) => record.id === selectedRecordId) ?? null;
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -82,17 +96,15 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
     loadRecords();
   }, [loadRecords]);
 
-  const visibleRecords = useMemo(
-    () =>
-      records.filter((record) => {
-        if (storeFilter && record.fromWarehouseId !== storeFilter && record.toWarehouseId !== storeFilter) return false;
-        const day = localDateKey(record.transferredAt);
-        if (fromDate && day < fromDate) return false;
-        if (toDate && day > toDate) return false;
-        return true;
-      }),
-    [records, storeFilter, fromDate, toDate],
-  );
+  const visibleRecords = useMemo(() => {
+    const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
+    return records.filter((record) => {
+      const day = localDateKey(record.transferredAt);
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [records, dateRange]);
   const transferPager = usePagination(visibleRecords);
 
   async function handleDelete(record: TransferRecord) {
@@ -110,6 +122,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         setActionError(data?.error || "Could not delete stock transfer.");
         return;
       }
+      setSelectedRecordId(null);
       await loadRecords();
       onStockChanged();
     } catch {
@@ -134,18 +147,106 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
     }
   }
 
-  if (adding) {
+  if (adding || editingRecord) {
+    const closeForm = () => {
+      setAdding(false);
+      setEditingRecord(null);
+    };
     return (
       <InventoryStockTransferForm
         warehouses={warehouses}
         stock={stock}
-        onBack={() => setAdding(false)}
+        transfer={editingRecord ?? undefined}
+        onBack={closeForm}
         onSaved={() => {
-          setAdding(false);
+          closeForm();
           loadRecords();
           onStockChanged();
         }}
       />
+    );
+  }
+
+  if (selectedRecord) {
+    const isPending = selectedRecord.status === "Pending";
+    return (
+      <section>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="ghost" size="icon" onClick={() => setSelectedRecordId(null)} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back to stock transfers">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Stock transfer</p>
+              <h1 className="mt-1 font-mono text-2xl font-bold text-white sm:text-3xl">{selectedRecord.challanNumber}</h1>
+              <p className="mt-1 text-sm text-slate-400">{new Date(selectedRecord.transferredAt).toLocaleString("en-IN")}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {isPending && isAdmin && (
+              <Button type="button" variant="outline" onClick={() => handleComplete(selectedRecord)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white">
+                <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+              </Button>
+            )}
+            {isPending && (
+              <Button type="button" variant="outline" onClick={() => setEditingRecord(selectedRecord)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                <Pencil className="mr-2 h-4 w-4" /> Edit
+              </Button>
+            )}
+            <Button type="button" variant="outline" onClick={() => handleDelete(selectedRecord)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white">
+              <Trash2 className="mr-2 h-4 w-4" /> Delete
+            </Button>
+          </div>
+        </div>
+
+        {actionError && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {actionError}
+          </p>
+        )}
+
+        <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+          <h2 className="mb-4 font-semibold text-white">Transfer details</h2>
+          <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
+            <DetailItem label="Transfer ID" value={selectedRecord.challanNumber} />
+            <DetailItem label="Status" value={isPending ? "Pending" : "Approved"} />
+            <DetailItem label="From" value={selectedRecord.fromWarehouseName} />
+            <DetailItem label="To" value={selectedRecord.toWarehouseName} />
+            <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
+            <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
+          </dl>
+        </div>
+
+        <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
+          <div className="border-b border-slate-700 px-5 py-4"><h2 className="font-semibold text-white">Items</h2></div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">Product</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Variation</th>
+                  <th className="px-4 py-3">Unit</th>
+                  <th className="px-4 py-3 text-right">Qty</th>
+                  <th className="px-4 py-3 text-right">Weight (kg)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-700/80">
+                {selectedRecord.lines.map((line, index) => (
+                  <tr key={`${line.productId}-${line.variation}-${line.unit}-${index}`} className="text-slate-200">
+                    <td className="px-4 py-3 font-medium text-white">{line.productName}</td>
+                    <td className="px-4 py-3">{line.category || "—"}</td>
+                    <td className="px-4 py-3">{line.variation || "—"}</td>
+                    <td className="px-4 py-3">{line.unit || "—"}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{formatQuantity(line.totalQuantity)}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{formatQuantity(line.totalWeightKg)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -163,26 +264,11 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
         </Button>
       </div>
 
-      <div className="mb-5 grid gap-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-3 sm:p-6">
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          Store / Warehouse
-          <select value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)} className={fieldClass}>
-            <option value="">All stores / warehouses</option>
-            {warehouses.map((warehouse) => (
-              <option key={warehouse.id} value={warehouse.id}>
-                {warehouse.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          From date
-          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={fieldClass} />
-        </label>
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          To date
-          <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className={fieldClass} />
-        </label>
+      <div className="mb-5 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:p-6">
+        <div className="max-w-xs space-y-2 text-sm font-medium text-slate-300">
+          <span>Date range</span>
+          <InventoryDateRangePicker value={dateRange} onChange={setDateRange} />
+        </div>
       </div>
 
       {(loadError || actionError) && (
@@ -206,7 +292,11 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
             </thead>
             <tbody className="divide-y divide-slate-700/80">
               {transferPager.pageItems.map((record) => (
-                <tr key={record.id} className="text-slate-200">
+                <tr
+                  key={record.id}
+                  onClick={() => setSelectedRecordId(record.id)}
+                  className="cursor-pointer text-slate-200 hover:bg-slate-800/40"
+                >
                   <td className="px-4 py-3">
                     <p>{new Date(record.transferredAt).toLocaleString("en-IN")}</p>
                     <p className="font-mono text-base font-bold text-white">{record.challanNumber}</p>
@@ -232,7 +322,10 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                       {record.status === "Pending" && isAdmin && (
                         <button
                           type="button"
-                          onClick={() => handleComplete(record)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleComplete(record);
+                          }}
                           aria-label={`Approve transfer ${record.challanNumber}`}
                           title="Approve"
                           className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-300"
@@ -240,9 +333,26 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                           <CheckCircle2 className="h-4 w-4" />
                         </button>
                       )}
+                      {record.status === "Pending" && (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditingRecord(record);
+                          }}
+                          aria-label={`Edit transfer ${record.challanNumber}`}
+                          title="Edit"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-cyan-500/60 hover:text-cyan-300"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleDelete(record)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleDelete(record);
+                        }}
                         aria-label={`Delete transfer ${record.challanNumber}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-slate-300 hover:border-red-500/60 hover:text-red-300"
                       >

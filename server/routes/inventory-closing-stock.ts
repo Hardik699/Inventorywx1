@@ -24,6 +24,8 @@ const recordSchema = z.object({
   lines: z.array(lineSchema).min(1),
 });
 
+const updateRecordSchema = recordSchema.omit({ closingId: true });
+
 const listClosingStock: RequestHandler = async (_req, res) => {
   try {
     const records = await InventoryClosingStock.find().sort({ recordedAt: -1 }).limit(200).lean();
@@ -69,6 +71,38 @@ const createClosingStock: RequestHandler = async (req, res) => {
   }
 };
 
+const updateClosingStock: RequestHandler = async (req, res) => {
+  const parsed = updateRecordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Invalid closing stock data." });
+  try {
+    const record = parsed.data;
+    const result = await InventoryClosingStock.updateOne(
+      { closingId: req.params.id, status: { $ne: "Approved" } },
+      {
+        warehouseId: record.warehouseId,
+        warehouseName: record.warehouseName,
+        recordedBy: record.recordedBy,
+        recordedAt: record.recordedAt,
+        lines: record.lines,
+      },
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not update closing stock." });
+  }
+};
+
+const deleteClosingStock: RequestHandler = async (req, res) => {
+  try {
+    const result = await InventoryClosingStock.deleteOne({ closingId: req.params.id, status: { $ne: "Approved" } });
+    if (!result.deletedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not delete closing stock." });
+  }
+};
+
 const approveClosingStock: RequestHandler = async (req, res) => {
   const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
   if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve closing stock." });
@@ -86,6 +120,8 @@ const approveClosingStock: RequestHandler = async (req, res) => {
 
 router.get("/", listClosingStock);
 router.post("/", createClosingStock);
+router.put("/:id", updateClosingStock);
+router.delete("/:id", deleteClosingStock);
 router.post("/:id/approve", approveClosingStock);
 
 export { router as inventoryClosingStockRouter };
