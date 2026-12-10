@@ -193,8 +193,8 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
               <input type="datetime-local" value={transferredAt} onChange={(event) => setTransferredAt(event.target.value)} className={fieldClass} />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-300">
-              Challan number *
-              <input value={challanNumber} onChange={(event) => setChallanNumber(event.target.value)} placeholder="Enter challan number" className={fieldClass} />
+              NHAI transfer ID *
+              <input value={challanNumber} onChange={(event) => setChallanNumber(event.target.value)} placeholder="Enter NHAI transfer ID" className={fieldClass} />
             </label>
           </div>
         </div>
