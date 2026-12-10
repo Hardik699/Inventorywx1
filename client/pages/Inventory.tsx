@@ -4,6 +4,7 @@ import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
+import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -181,6 +182,7 @@ export default function Inventory() {
     | "purchases"
     | "closing-stock"
     | "stock-transfer"
+    | "variation-report"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -780,6 +782,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("variation-report")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "variation-report"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Scale className="h-4 w-4 shrink-0" />
+              <span>Variation Report</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("products")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "products"
@@ -827,6 +841,8 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "closing-stock" ? (
               <InventoryClosingStock products={products} warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
+            ) : view === "variation-report" ? (
+              <InventoryVariationReport />
             ) : view === "stock-transfer" ? (
               <InventoryStockTransfer warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "live-stock" ? (
