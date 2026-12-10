@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -128,6 +129,7 @@ async function inventoryRequest<T>(path: string, init: RequestInit = {}): Promis
       ...init.headers,
     },
   });
+  if (redirectIfInventorySessionMissing(response)) throw new Error("Sign in again to continue.");
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.error || "Purchase request failed.");
   return result.data as T;
@@ -186,6 +188,7 @@ export default function InventoryPurchases({
     const loadVendors = async () => {
       try {
         const response = await fetch("/api/inventory/catalog");
+        if (redirectIfInventorySessionMissing(response)) return;
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || "Could not load vendors.");
         if (cancelled) return;
@@ -209,7 +212,7 @@ export default function InventoryPurchases({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ vendors }),
-    });
+    }).then(redirectIfInventorySessionMissing);
   }, [vendorsLoaded, vendors]);
 
   const loadPurchases = async () => {

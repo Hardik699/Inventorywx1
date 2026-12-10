@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
 type StockBalance = {
@@ -97,6 +98,7 @@ export default function InventoryClosingStockForm({
           lines,
         }),
       });
+      if (redirectIfInventorySessionMissing(response)) return;
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) {
         setError(data?.error || "Could not save closing stock.");

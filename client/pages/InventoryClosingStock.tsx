@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
+import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
 type StockBalance = {
@@ -52,6 +53,7 @@ export default function InventoryClosingStock({ warehouses, stock }: Props) {
     setLoadError("");
     try {
       const response = await fetch("/api/inventory/closing-stock");
+      if (redirectIfInventorySessionMissing(response)) return;
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) {
         setLoadError(data?.error || "Could not load closing stock.");

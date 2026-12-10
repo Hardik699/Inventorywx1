@@ -3,6 +3,7 @@ import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
+import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -197,6 +198,7 @@ export default function Inventory() {
           fetch("/api/inventory/catalog"),
           fetch("/api/inventory/catalog/logs"),
         ]);
+        if (redirectIfInventorySessionMissing(catalogResponse) || redirectIfInventorySessionMissing(logsResponse)) return;
         const catalogResult = await catalogResponse.json();
         const logsResult = await logsResponse.json();
         if (!catalogResponse.ok || !catalogResult.success || !logsResponse.ok || !logsResult.success) {
@@ -231,7 +233,7 @@ export default function Inventory() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ products, warehouses, categories, variationOptions, unitOptions }),
-    });
+    }).then(redirectIfInventorySessionMissing);
   }, [catalogLoaded, products, warehouses, categories, variationOptions, unitOptions]);
 
   useEffect(() => {
@@ -249,6 +251,7 @@ export default function Inventory() {
   const refreshStock = async () => {
     try {
       const response = await fetch("/api/inventory/purchases/stock");
+      if (redirectIfInventorySessionMissing(response)) return;
       const result = await response.json();
       if (response.ok && result.success) setStockBalances(result.data);
     } catch {
@@ -766,7 +769,7 @@ export default function Inventory() {
               }`}
             >
               <Building2 className="h-4 w-4 shrink-0" />
-              <span>Warehouses</span>
+              <span>Warehouse Master</span>
             </button>
             <button
               type="button"
@@ -941,7 +944,7 @@ export default function Inventory() {
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory locations</p>
-                    <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Warehouses</h1>
+                    <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Warehouse Master</h1>
                     <p className="mt-1 text-sm text-slate-400">Manage the locations where your inventory is held.</p>
                   </div>
                   <Button
