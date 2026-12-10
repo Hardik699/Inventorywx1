@@ -34,6 +34,7 @@ import { startEmailMonitoring } from "./services/imapMonitor";
 import { inventoryPurchasesRouter } from "./routes/inventory-purchases";
 import { inventoryCatalogRouter } from "./routes/inventory-catalog";
 import { inventoryClosingStockRouter } from "./routes/inventory-closing-stock";
+import { inventoryStockTransferRouter } from "./routes/inventory-stock-transfers";
 
 export function createServer() {
   const app = express();
@@ -77,6 +78,7 @@ export function createServer() {
   app.use("/api/inventory/purchases", inventoryPurchasesRouter);
   app.use("/api/inventory/catalog", inventoryCatalogRouter);
   app.use("/api/inventory/closing-stock", inventoryClosingStockRouter);
+  app.use("/api/inventory/stock-transfers", inventoryStockTransferRouter);
   app.get("/api/ping", (_req, res) => {
     const ping = process.env.PING_MESSAGE ?? "ping";
     res.json({ message: ping });

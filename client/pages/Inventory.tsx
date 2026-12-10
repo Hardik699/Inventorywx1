@@ -3,6 +3,7 @@ import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
+import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ import {
   ShoppingCart,
   Activity,
   ClipboardList,
+  ArrowLeftRight,
 } from "lucide-react";
 
 type Variation = {
@@ -167,6 +169,7 @@ export default function Inventory() {
     | "warehouse-form"
     | "purchases"
     | "closing-stock"
+    | "stock-transfer"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "products");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -761,6 +764,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("stock-transfer")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "stock-transfer"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <ArrowLeftRight className="h-4 w-4 shrink-0" />
+              <span>Stock Transfer</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("warehouses")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "warehouses" || view === "warehouse-form"
@@ -796,6 +811,8 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "closing-stock" ? (
               <InventoryClosingStock warehouses={warehouses} stock={stockBalances} />
+            ) : view === "stock-transfer" ? (
+              <InventoryStockTransfer warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "live-stock" ? (
               <InventoryLiveStock products={products} warehouses={warehouses} stock={stockBalances} />
             ) : view === "products" ? (
