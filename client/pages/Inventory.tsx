@@ -3,6 +3,13 @@ import AppNav from "@/components/Navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Boxes,
   PackagePlus,
   Plus,
@@ -71,6 +78,7 @@ export default function Inventory() {
   const [productId, setProductId] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
+  const [categoryError, setCategoryError] = useState("");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState("");
   const [variationPreset, setVariationPreset] = useState(presets[0]);
@@ -95,6 +103,7 @@ export default function Inventory() {
     setProductId(createProductId(products));
     setName("");
     setCategory("");
+    setCategoryError("");
     setShowNewCategory(false);
     setNewCategory("");
     setVariations([]);
@@ -111,6 +120,7 @@ export default function Inventory() {
     setProductId(product.id);
     setName(product.name);
     setCategory(product.category);
+    setCategoryError("");
     setShowNewCategory(false);
     setNewCategory("");
     setVariations(product.variations);
@@ -124,6 +134,10 @@ export default function Inventory() {
 
   const saveProduct = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!category) {
+      setCategoryError("Select or add a category.");
+      return;
+    }
     const seenVariations = new Set<string>();
     const hasDuplicateVariation = variations.some((variation) => {
       const key = `${variation.preset}:${variation.unit}`;
@@ -168,6 +182,7 @@ export default function Inventory() {
     const selectedCategory = existing || value;
     if (!existing) setCategories((current) => [...current, value]);
     setCategory(selectedCategory);
+    setCategoryError("");
     setNewCategory("");
     setShowNewCategory(false);
   };
@@ -401,29 +416,49 @@ export default function Inventory() {
                     </label>
                     <label className="space-y-2 text-sm font-medium text-slate-300 sm:col-span-2">
                       Category
-                      <select
+                      <Select
                         value={showNewCategory ? "__add_new__" : category}
-                        onChange={(event) => {
-                          if (event.target.value === "__add_new__") {
+                        onValueChange={(value) => {
+                          if (value === "__add_new__") {
                             setShowNewCategory(true);
+                            setCategory("");
+                            setCategoryError("");
                           } else {
                             setShowNewCategory(false);
-                            setCategory(event.target.value);
+                            setCategory(value);
+                            setCategoryError("");
                           }
                         }}
-                        required={!showNewCategory}
-                        className={fieldClass}
                       >
-                        <option value="" disabled>
-                          Select a category
-                        </option>
-                        {categories.map((item) => (
-                          <option key={item} value={item}>
-                            {item}
-                          </option>
-                        ))}
-                        <option value="__add_new__">+ Add New Category</option>
-                      </select>
+                        <SelectTrigger
+                          aria-label="Category"
+                          className="h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20"
+                        >
+                          <SelectValue placeholder="Select a category" />
+                        </SelectTrigger>
+                        <SelectContent className="border-slate-700 bg-slate-900 text-white">
+                          {categories.map((item) => (
+                            <SelectItem
+                              key={item}
+                              value={item}
+                              className="focus:bg-slate-800 focus:text-cyan-300"
+                            >
+                              {item}
+                            </SelectItem>
+                          ))}
+                          <SelectItem
+                            value="__add_new__"
+                            className="focus:bg-slate-800 focus:text-cyan-300"
+                          >
+                            + Add New Category
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {categoryError && (
+                        <p role="alert" className="mt-1 text-sm text-red-300">
+                          {categoryError}
+                        </p>
+                      )}
                     </label>
                     {showNewCategory && (
                       <div className="flex gap-2 sm:col-span-2">
