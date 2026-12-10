@@ -35,6 +35,7 @@ import {
   Activity,
   ClipboardList,
   ArrowLeftRight,
+  Truck,
 } from "lucide-react";
 
 type Variation = {
@@ -87,11 +88,12 @@ type CatalogData = {
   unitOptions: string[];
 };
 
-type OptionType = "categories" | "variations" | "units";
+type OptionType = "categories" | "variations" | "units" | "vendors";
 
 const productStorageKey = "inventory-products";
 const warehouseStorageKey = "inventory-warehouses";
 const categoryStorageKey = "inventory-categories";
+const vendorStorageKey = "inventory-vendors";
 const productLogStorageKey = "inventory-product-logs";
 const defaultVariations = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const defaultUnits = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
@@ -152,10 +154,12 @@ export default function Inventory() {
   const warehousePager = usePagination(warehouses);
   const [variationOptions, setVariationOptions] = useState<string[]>(defaultVariations);
   const [unitOptions, setUnitOptions] = useState<string[]>(defaultUnits);
+  const [vendors, setVendors] = useState<string[]>([]);
   const [optionInputs, setOptionInputs] = useState<Record<OptionType, string>>({
     categories: "",
     variations: "",
     units: "",
+    vendors: "",
   });
   const [optionEditor, setOptionEditor] = useState<{
     type: OptionType;
@@ -225,6 +229,7 @@ export default function Inventory() {
         setCategories(isEmpty ? readStored<string[]>(categoryStorageKey, []) : saved.categories);
         setVariationOptions(saved.variationOptions);
         setUnitOptions(saved.unitOptions);
+        setVendors(saved.vendors.length ? saved.vendors : readStored<string[]>(vendorStorageKey, []));
         setLogs(isEmpty ? readStored<ProductLog[]>(productLogStorageKey, []) : savedLogs);
         setCatalogLoaded(true);
       } catch (error) {
@@ -242,9 +247,9 @@ export default function Inventory() {
     void inventoryFetch("/api/inventory/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ products, warehouses, categories, variationOptions, unitOptions }),
+      body: JSON.stringify({ products, warehouses, categories, vendors, variationOptions, unitOptions }),
     }).then(redirectIfInventorySessionMissing);
-  }, [catalogLoaded, products, warehouses, categories, variationOptions, unitOptions]);
+  }, [catalogLoaded, products, warehouses, categories, vendors, variationOptions, unitOptions]);
 
   useEffect(() => {
     if (!catalogLoaded) return;
@@ -433,12 +438,15 @@ export default function Inventory() {
       ? categories
       : type === "variations"
         ? variationOptions
-        : unitOptions;
+        : type === "units"
+          ? unitOptions
+          : vendors;
 
   const setOptionValues = (type: OptionType, values: string[]) => {
     if (type === "categories") setCategories(values);
     else if (type === "variations") setVariationOptions(values);
-    else setUnitOptions(values);
+    else if (type === "units") setUnitOptions(values);
+    else setVendors(values);
   };
 
   const addManagedOption = (type: OptionType) => {
@@ -564,7 +572,7 @@ export default function Inventory() {
   };
 
   const deleteManagedOption = (type: OptionType, value: string) => {
-    const isInUse = products.some((product) =>
+    const isInUse = type !== "vendors" && products.some((product) =>
       type === "categories"
         ? product.category === value
         : product.variations.some((variation) =>
@@ -664,6 +672,7 @@ export default function Inventory() {
     { type: "categories" as const, title: "Categories", description: "Group products by type", icon: Tags },
     { type: "variations" as const, title: "Variations", description: "Manage product sizes and styles", icon: Ruler },
     { type: "units" as const, title: "Units", description: "Set units used for stock counts", icon: Scale },
+    { type: "vendors" as const, title: "Vendors", description: "Suppliers for purchase entries", icon: Truck },
   ];
 
   const getLogChanges = (log: ProductLog) => {
@@ -1142,7 +1151,7 @@ export default function Inventory() {
                     {optionError}
                   </p>
                 )}
-                <div className="grid gap-4 lg:grid-cols-3">
+                <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
                   {optionSections.map((section) => {
                     const Icon = section.icon;
                     const values = getOptionValues(section.type);
@@ -1175,7 +1184,7 @@ export default function Inventory() {
                                 addManagedOption(section.type);
                               }
                             }}
-                            placeholder={`Add ${section.type === "categories" ? "category" : section.type === "variations" ? "variation" : "unit"}`}
+                            placeholder={`Add ${section.type === "categories" ? "category" : section.type === "variations" ? "variation" : section.type === "units" ? "unit" : "vendor"}`}
                             className="h-9 border-slate-600 bg-slate-950/60 text-sm text-white placeholder:text-slate-500"
                             aria-label={`Add ${section.title.toLowerCase()}`}
                           />
@@ -1217,19 +1226,21 @@ export default function Inventory() {
                               ) : (
                                 <>
                                   <span className="min-w-0 flex-1 break-words text-sm text-slate-200">{value}</span>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    onClick={() => {
-                                      setOptionError("");
-                                      setOptionEditor({ type: section.type, value, text: value });
-                                    }}
-                                    className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white"
-                                    aria-label={`Edit ${value}`}
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Button>
+                                  {section.type !== "vendors" && (
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setOptionError("");
+                                        setOptionEditor({ type: section.type, value, text: value });
+                                      }}
+                                      className="h-8 w-8 text-slate-300 hover:bg-slate-700 hover:text-white"
+                                      aria-label={`Edit ${value}`}
+                                    >
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                  )}
                                   <Button
                                     type="button"
                                     size="icon"
