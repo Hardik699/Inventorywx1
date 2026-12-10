@@ -18,6 +18,7 @@ import {
   Trash2,
   Save,
   X,
+  History,
 } from "lucide-react";
 
 type Variation = {
@@ -34,8 +35,18 @@ type Product = {
   variations: Variation[];
 };
 
+type ProductLog = {
+  id: string;
+  productId: string;
+  action: "created" | "updated" | "deleted";
+  timestamp: string;
+  before: Product | null;
+  after: Product | null;
+};
+
 const productStorageKey = "inventory-products";
 const categoryStorageKey = "inventory-categories";
+const productLogStorageKey = "inventory-product-logs";
 const presets = ["250 gm", "500 gm", "1 kg", "1 can", "1 tin"];
 const units = ["pack", "kg", "gm", "can", "tin", "pcs", "bottle", "box"];
 const fieldClass =
@@ -73,7 +84,10 @@ export default function Inventory() {
   const [categories, setCategories] = useState<string[]>(() =>
     readStored<string[]>(categoryStorageKey, []),
   );
-  const [view, setView] = useState<"products" | "form">("products");
+  const [logs, setLogs] = useState<ProductLog[]>(() =>
+    readStored<ProductLog[]>(productLogStorageKey, []),
+  );
+  const [view, setView] = useState<"products" | "form" | "logs">("products");
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productId, setProductId] = useState("");
   const [name, setName] = useState("");
@@ -97,6 +111,10 @@ export default function Inventory() {
   useEffect(() => {
     localStorage.setItem(categoryStorageKey, JSON.stringify(categories));
   }, [categories]);
+
+  useEffect(() => {
+    localStorage.setItem(productLogStorageKey, JSON.stringify(logs));
+  }, [logs]);
 
   const resetForm = () => {
     setEditingProductId(null);
@@ -164,6 +182,20 @@ export default function Inventory() {
       category,
       variations,
     };
+    const previousProduct = editingProductId
+      ? products.find((item) => item.id === editingProductId) || null
+      : null;
+    setLogs((current) => [
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        productId: product.id,
+        action: previousProduct ? "updated" : "created",
+        timestamp: new Date().toISOString(),
+        before: previousProduct,
+        after: product,
+      },
+      ...current,
+    ]);
 
     setProducts((current) =>
       editingProductId
@@ -222,6 +254,20 @@ export default function Inventory() {
 
   const deleteProduct = (id: string) => {
     if (!window.confirm("Delete this product?")) return;
+    const deletedProduct = products.find((product) => product.id === id);
+    if (deletedProduct) {
+      setLogs((current) => [
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          productId: deletedProduct.id,
+          action: "deleted",
+          timestamp: new Date().toISOString(),
+          before: deletedProduct,
+          after: null,
+        },
+        ...current,
+      ]);
+    }
     setProducts((current) => current.filter((product) => product.id !== id));
   };
 
@@ -229,6 +275,39 @@ export default function Inventory() {
     setView("products");
     setEditingVariationId(null);
   };
+
+  const getChangedFields = (before: Product, after: Product) => {
+    const changedFields = [
+      before.name !== after.name ? "Name" : null,
+      before.category !== after.category ? "Category" : null,
+      JSON.stringify(before.variations.map(({ preset, unit, price }) => ({ preset, unit, price }))) !==
+      JSON.stringify(after.variations.map(({ preset, unit, price }) => ({ preset, unit, price })))
+        ? "Variations / price"
+        : null,
+    ].filter((field): field is string => field !== null);
+    return changedFields.length ? changedFields.join(", ") : "No product details changed";
+  };
+
+  const renderProductSnapshot = (product: Product) => (
+    <div className="mt-3 space-y-2 text-sm">
+      <p><span className="text-slate-400">Name:</span> <span className="text-white">{product.name}</span></p>
+      <p><span className="text-slate-400">Category:</span> <span className="text-white">{product.category}</span></p>
+      <div>
+        <p className="mb-1 text-slate-400">Variations &amp; price</p>
+        {product.variations.length ? (
+          <div className="flex flex-wrap gap-2">
+            {product.variations.map((variation) => (
+              <span key={variation.id} className="rounded-full border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs text-slate-200">
+                {variation.preset} / {variation.unit} · Price: {variation.price || "—"}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="text-slate-500">No variations</p>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
@@ -273,12 +352,22 @@ export default function Inventory() {
                       Manage your products and variations
                     </p>
                   </div>
-                  <Button
-                    onClick={resetForm}
-                    className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"
-                  >
-                    <Plus className="mr-2 h-4 w-4" /> Add Product
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setView("logs")}
+                      className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"
+                    >
+                      <History className="mr-2 h-4 w-4" /> Log
+                    </Button>
+                    <Button
+                      onClick={resetForm}
+                      className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"
+                    >
+                      <Plus className="mr-2 h-4 w-4" /> Add Product
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl backdrop-blur-sm">
@@ -289,7 +378,6 @@ export default function Inventory() {
                           <th className="px-5 py-4 font-medium">Product ID</th>
                           <th className="px-5 py-4 font-medium">Name</th>
                           <th className="px-5 py-4 font-medium">Category</th>
-                          <th className="px-5 py-4 font-medium">Variations &amp; Price</th>
                           <th className="px-5 py-4 text-right font-medium">Actions</th>
                         </tr>
                       </thead>
@@ -304,22 +392,6 @@ export default function Inventory() {
                             </td>
                             <td className="px-5 py-4 text-slate-300">
                               {product.category}
-                            </td>
-                            <td className="px-5 py-4 text-slate-300">
-                              {product.variations.length ? (
-                                <div className="flex max-w-sm flex-wrap gap-1.5">
-                                  {product.variations.map((variation) => (
-                                    <span
-                                      key={variation.id}
-                                      className="rounded-full border border-slate-600 bg-slate-800 px-2 py-1 text-xs"
-                                    >
-                                      {variation.preset} / {variation.unit} · {variation.price ? `Price: ${variation.price}` : "Price not set"}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-slate-500">—</span>
-                              )}
                             </td>
                             <td className="px-5 py-4">
                               <div className="flex justify-end gap-2">
@@ -350,7 +422,7 @@ export default function Inventory() {
                         {products.length === 0 && (
                           <tr>
                             <td
-                              colSpan={5}
+                              colSpan={4}
                               className="px-5 py-16 text-center text-slate-400"
                             >
                               <PackagePlus className="mx-auto mb-3 h-8 w-8 text-slate-500" />
@@ -367,6 +439,67 @@ export default function Inventory() {
                     </table>
                   </div>
                 </div>
+              </section>
+            ) : view === "logs" ? (
+              <section>
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+                  <div className="flex items-center gap-3">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setView("products")}
+                      className="text-slate-300 hover:bg-slate-800 hover:text-white"
+                      aria-label="Back to products"
+                    >
+                      <ArrowLeft className="h-5 w-5" />
+                    </Button>
+                    <div>
+                      <h1 className="text-2xl font-bold text-white sm:text-3xl">Product Log</h1>
+                      <p className="mt-1 text-sm text-slate-400">Product additions, edits, and deletions</p>
+                    </div>
+                  </div>
+                </div>
+                {logs.length ? (
+                  <div className="space-y-4">
+                    {logs.map((log) => (
+                      <article key={log.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-700 pb-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${log.action === "created" ? "bg-green-500/15 text-green-300" : log.action === "updated" ? "bg-blue-500/15 text-blue-300" : "bg-red-500/15 text-red-300"}`}>
+                              Product {log.action}
+                            </span>
+                            <span className="font-mono text-sm text-cyan-300">{log.productId}</span>
+                          </div>
+                          <time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time>
+                        </div>
+                        {log.action === "updated" && log.before && log.after ? (
+                          <div className="grid gap-4 pt-4 md:grid-cols-2">
+                            <div className="rounded-lg border border-slate-700 bg-slate-950/30 p-3 sm:p-4">
+                              <p className="mb-3 text-xs text-amber-300">
+                                Changed: {getChangedFields(log.before, log.after)}
+                              </p>
+                              <h2 className="text-sm font-semibold text-slate-300">Before</h2>
+                              {renderProductSnapshot(log.before)}
+                            </div>
+                            <div className="rounded-lg border border-cyan-800/60 bg-cyan-950/20 p-3 sm:p-4">
+                              <h2 className="text-sm font-semibold text-cyan-300">After</h2>
+                              {renderProductSnapshot(log.after)}
+                            </div>
+                          </div>
+                        ) : (log.after || log.before) ? (
+                          <div className="pt-4">{renderProductSnapshot((log.after || log.before)!)}</div>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-700 bg-slate-900/50 px-5 py-16 text-center text-slate-400">
+                    <History className="mx-auto mb-3 h-8 w-8 text-slate-500" />
+                    <p className="font-medium text-slate-300">No product activity yet</p>
+                    <p className="mt-1 text-sm">Product changes will appear here.</p>
+                  </div>
+                )}
               </section>
             ) : (
               <section className="mx-auto max-w-3xl">
