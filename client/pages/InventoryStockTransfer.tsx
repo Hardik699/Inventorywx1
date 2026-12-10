@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { ArrowLeftRight, CalendarDays, CheckCircle2, MapPin, Plus, Trash2 } from "lucide-react";
+import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
@@ -27,6 +31,7 @@ type TransferRecord = {
   status: "Pending" | "Completed";
   totalQuantity: number;
   totalWeightKg: number;
+  lines: { category: string }[];
 };
 
 type Props = {
@@ -55,8 +60,9 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
   const [actionError, setActionError] = useState("");
   const [adding, setAdding] = useState(false);
   const [storeFilter, setStoreFilter] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const isAdmin = localStorage.getItem("userRole") === "admin";
 
   const loadRecords = useCallback(async () => {
@@ -82,17 +88,23 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
     loadRecords();
   }, [loadRecords]);
 
-  const visibleRecords = useMemo(
-    () =>
-      records.filter((record) => {
-        if (storeFilter && record.fromWarehouseId !== storeFilter && record.toWarehouseId !== storeFilter) return false;
-        const day = localDateKey(record.transferredAt);
-        if (fromDate && day < fromDate) return false;
-        if (toDate && day > toDate) return false;
-        return true;
-      }),
-    [records, storeFilter, fromDate, toDate],
+  const categories = useMemo(
+    () => Array.from(new Set(records.flatMap((record) => record.lines.map((line) => line.category).filter(Boolean)))).sort(),
+    [records],
   );
+
+  const visibleRecords = useMemo(() => {
+    const fromDate = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : "";
+    const toDate = dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") : "";
+    return records.filter((record) => {
+      if (storeFilter && record.fromWarehouseId !== storeFilter && record.toWarehouseId !== storeFilter) return false;
+      if (categoryFilter && !record.lines.some((line) => line.category === categoryFilter)) return false;
+      const day = localDateKey(record.transferredAt);
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      return true;
+    });
+  }, [records, storeFilter, categoryFilter, dateRange]);
   const transferPager = usePagination(visibleRecords);
 
   async function handleDelete(record: TransferRecord) {
@@ -176,13 +188,53 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
           </select>
         </label>
         <label className="space-y-2 text-sm font-medium text-slate-300">
-          From date
-          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className={fieldClass} />
+          Category
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className={fieldClass}>
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
+          </select>
         </label>
-        <label className="space-y-2 text-sm font-medium text-slate-300">
-          To date
-          <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className={fieldClass} />
-        </label>
+        <div className="space-y-2 text-sm font-medium text-slate-300">
+          <span>Date range</span>
+          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" className={`${fieldClass} flex items-center justify-between text-left`}>
+                <span className={dateRange?.from ? "text-white" : "text-slate-500"}>
+                  {dateRange?.from
+                    ? `${format(dateRange.from, "dd MMM yyyy")} - ${dateRange.to ? format(dateRange.to, "dd MMM yyyy") : "select end"}`
+                    : "All dates"}
+                </span>
+                <CalendarDays className="h-4 w-4 text-slate-400" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-auto border-slate-700 bg-slate-900 p-0 text-white">
+              <Calendar
+                mode="range"
+                selected={dateRange}
+                onSelect={setDateRange}
+                numberOfMonths={1}
+                defaultMonth={dateRange?.from}
+                classNames={{
+                  selected: "bg-cyan-600 text-white hover:bg-cyan-500",
+                  range_middle: "!bg-cyan-900/60 !text-white",
+                  today: "text-cyan-300 font-semibold",
+                }}
+              />
+              <div className="flex justify-between border-t border-slate-700 px-3 py-2">
+                <button type="button" onClick={() => setDateRange(undefined)} className="text-sm text-slate-400 hover:text-white">
+                  Clear
+                </button>
+                <button type="button" onClick={() => setDatePickerOpen(false)} className="text-sm font-medium text-cyan-300 hover:text-cyan-200">
+                  Done
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
       </div>
 
       {(loadError || actionError) && (
