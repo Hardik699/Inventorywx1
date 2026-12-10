@@ -28,7 +28,7 @@ const updateRecordSchema = recordSchema.omit({ closingId: true });
 
 const listClosingStock: RequestHandler = async (_req, res) => {
   try {
-    const records = await InventoryClosingStock.find().sort({ recordedAt: -1 }).limit(200).lean();
+    const records = await InventoryClosingStock.find({ status: { $ne: "Rejected" } }).sort({ recordedAt: -1 }).limit(200).lean();
     res.json({
       success: true,
       data: records.map((record) => ({
@@ -118,10 +118,26 @@ const approveClosingStock: RequestHandler = async (req, res) => {
   }
 };
 
+const rejectClosingStock: RequestHandler = async (req, res) => {
+  const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
+  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can reject closing stock." });
+  try {
+    const result = await InventoryClosingStock.updateOne(
+      { closingId: req.params.id, status: "Pending" },
+      { status: "Rejected", rejectedBy: inventoryUsername ?? "" },
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not reject closing stock." });
+  }
+};
+
 router.get("/", listClosingStock);
 router.post("/", createClosingStock);
 router.put("/:id", updateClosingStock);
 router.delete("/:id", deleteClosingStock);
 router.post("/:id/approve", approveClosingStock);
+router.post("/:id/reject", rejectClosingStock);
 
 export { router as inventoryClosingStockRouter };

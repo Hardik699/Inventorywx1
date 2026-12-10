@@ -6,6 +6,7 @@ import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
 import InventoryStockTransfer from "@/pages/InventoryStockTransfer";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
+import InventoryNotifications from "@/pages/InventoryNotifications";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ import {
   ArrowLeftRight,
   Truck,
   LayoutDashboard,
+  Bell,
 } from "lucide-react";
 
 type Variation = {
@@ -186,6 +188,7 @@ export default function Inventory() {
     | "closing-stock"
     | "stock-transfer"
     | "variation-report"
+    | "notifications"
   >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "overview");
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
@@ -749,6 +752,18 @@ export default function Inventory() {
             </button>
             <button
               type="button"
+              onClick={() => setView("notifications")}
+              className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                view === "notifications"
+                  ? "bg-blue-500/20 text-cyan-300"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Bell className="h-4 w-4 shrink-0" />
+              <span>Notifications</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setView("live-stock")}
               className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                 view === "live-stock"
@@ -856,6 +871,8 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "overview" ? (
               <InventoryOverview totalProducts={products.length} totalWarehouses={warehouses.length} totalCategories={categories.length} />
+            ) : view === "notifications" ? (
+              <InventoryNotifications onStockChanged={refreshStock} />
             ) : view === "closing-stock" ? (
               <InventoryClosingStock products={products} warehouses={warehouses} stock={stockBalances} onStockChanged={refreshStock} />
             ) : view === "variation-report" ? (

@@ -40,7 +40,7 @@ async function nextPurchaseId() {
 
 const list: RequestHandler = async (_req, res) => {
   try {
-    const purchases = await InventoryPurchase.find({ status: { $ne: "Voided" } }).sort({ createdAt: -1 }).lean();
+    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] } }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: purchases });
   } catch {
     res.status(500).json({ success: false, error: "Could not load purchases." });
@@ -111,7 +111,7 @@ const migrate: RequestHandler = async (req, res) => {
         activity: [{ action: "created", actor: currentActor(req), summary: ["Purchase imported into approval workflow"] }],
       });
     }
-    const purchases = await InventoryPurchase.find({ status: { $ne: "Voided" } }).sort({ createdAt: -1 }).lean();
+    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] } }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: purchases });
   } catch {
     res.status(500).json({ success: false, error: "Could not migrate saved purchases." });
@@ -154,6 +154,26 @@ const approve: RequestHandler = async (req, res) => {
   }
 };
 
+const reject: RequestHandler = async (req, res) => {
+  try {
+    if (!["admin", "it", "hr"].includes((req as InventoryAuthenticatedRequest).inventoryRole || "")) {
+      return res.status(403).json({ success: false, error: "You cannot reject purchases." });
+    }
+    const purchase = await InventoryPurchase.findOneAndUpdate(
+      { purchaseId: req.params.purchaseId, status: "Pending" },
+      {
+        $set: { status: "Rejected", rejectedBy: currentActor(req) },
+        $push: { activity: { action: "rejected", actor: currentActor(req), summary: ["Rejected; stock was not changed"] } },
+      },
+      { new: true },
+    );
+    if (!purchase) return res.status(409).json({ success: false, error: "This purchase is no longer pending." });
+    res.json({ success: true, data: purchase });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not reject the purchase." });
+  }
+};
+
 const remove: RequestHandler = async (req, res) => {
   try {
     const purchase = await InventoryPurchase.findOneAndUpdate(
@@ -180,6 +200,7 @@ router.post("/", create);
 router.post("/migrate", migrate);
 router.put("/:purchaseId", update);
 router.post("/:purchaseId/approve", approve);
+router.post("/:purchaseId/reject", reject);
 router.delete("/:purchaseId", remove);
 
 export { router as inventoryPurchasesRouter };
