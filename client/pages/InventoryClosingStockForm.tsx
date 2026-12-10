@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type Warehouse = { id: string; name: string; address: string };
 type StockBalance = {
@@ -86,7 +86,7 @@ export default function InventoryClosingStockForm({
 
     setSaving(true);
     try {
-      const response = await fetch("/api/inventory/closing-stock", {
+      const response = await inventoryFetch("/api/inventory/closing-stock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

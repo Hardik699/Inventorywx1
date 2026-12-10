@@ -120,6 +120,7 @@ const login: RequestHandler = async (req, res) => {
       data: {
         username: user.username,
         role: user.role,
+        token,
       },
     });
   } catch (error) {

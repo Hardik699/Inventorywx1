@@ -3,7 +3,7 @@ import AppNav from "@/components/Navigation";
 import InventoryPurchases from "@/pages/InventoryPurchases";
 import InventoryLiveStock from "@/pages/InventoryLiveStock";
 import InventoryClosingStock from "@/pages/InventoryClosingStock";
-import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -195,8 +195,8 @@ export default function Inventory() {
     const loadCatalog = async () => {
       try {
         const [catalogResponse, logsResponse] = await Promise.all([
-          fetch("/api/inventory/catalog"),
-          fetch("/api/inventory/catalog/logs"),
+          inventoryFetch("/api/inventory/catalog"),
+          inventoryFetch("/api/inventory/catalog/logs"),
         ]);
         if (redirectIfInventorySessionMissing(catalogResponse) || redirectIfInventorySessionMissing(logsResponse)) return;
         const catalogResult = await catalogResponse.json();
@@ -229,7 +229,7 @@ export default function Inventory() {
 
   useEffect(() => {
     if (!catalogLoaded) return;
-    void fetch("/api/inventory/catalog", {
+    void inventoryFetch("/api/inventory/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ products, warehouses, categories, variationOptions, unitOptions }),
@@ -241,7 +241,7 @@ export default function Inventory() {
     const unsaved = logs.filter((log) => !persistedLogIds.current.has(log.id));
     if (!unsaved.length) return;
     unsaved.forEach((log) => persistedLogIds.current.add(log.id));
-    void fetch("/api/inventory/catalog/logs", {
+    void inventoryFetch("/api/inventory/catalog/logs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ logs: unsaved }),
@@ -250,7 +250,7 @@ export default function Inventory() {
 
   const refreshStock = async () => {
     try {
-      const response = await fetch("/api/inventory/purchases/stock");
+      const response = await inventoryFetch("/api/inventory/purchases/stock");
       if (redirectIfInventorySessionMissing(response)) return;
       const result = await response.json();
       if (response.ok && result.success) setStockBalances(result.data);

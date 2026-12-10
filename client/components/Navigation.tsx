@@ -27,6 +27,7 @@ import {
   FileText,
 } from "lucide-react";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
+import { clearInventorySession, inventoryFetch } from "@/lib/inventory-session";
 
 export default function AppNav() {
   const navigate = useNavigate();
@@ -57,7 +58,7 @@ export default function AppNav() {
     let active = true;
     const loadPending = async () => {
       try {
-        const response = await fetch("/api/inventory/purchases/pending-count", { credentials: "same-origin" });
+        const response = await inventoryFetch("/api/inventory/purchases/pending-count");
         const result = await response.json();
         if (active && result.success) setPendingPurchases(result.data.count);
       } catch {
@@ -70,10 +71,8 @@ export default function AppNav() {
   }, [isAuthenticated, userRole, location]);
 
   const handleLogout = () => {
-    void fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
-    localStorage.removeItem("isAuthenticated");
-    localStorage.removeItem("userRole");
-    localStorage.removeItem("currentUser");
+    void inventoryFetch("/api/auth/logout", { method: "POST" });
+    clearInventorySession();
     setIsAuthenticated(false);
     setUserRole("");
     setCurrentUser("");

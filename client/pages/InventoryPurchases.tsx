@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -121,7 +121,7 @@ function createLine(): PurchaseLine {
 }
 
 async function inventoryRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/inventory/purchases${path}`, {
+  const response = await inventoryFetch(`/api/inventory/purchases${path}`, {
     ...init,
     credentials: "same-origin",
     headers: {
@@ -187,7 +187,7 @@ export default function InventoryPurchases({
     let cancelled = false;
     const loadVendors = async () => {
       try {
-        const response = await fetch("/api/inventory/catalog");
+        const response = await inventoryFetch("/api/inventory/catalog");
         if (redirectIfInventorySessionMissing(response)) return;
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || "Could not load vendors.");
@@ -208,7 +208,7 @@ export default function InventoryPurchases({
 
   useEffect(() => {
     if (!vendorsLoaded) return;
-    void fetch("/api/inventory/catalog", {
+    void inventoryFetch("/api/inventory/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ vendors }),
