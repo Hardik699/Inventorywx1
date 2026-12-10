@@ -39,6 +39,7 @@ type ProductLog = {
   id: string;
   productId: string;
   action: "created" | "updated" | "deleted";
+  actor?: string;
   timestamp: string;
   before: Product | null;
   after: Product | null;
@@ -59,6 +60,10 @@ function readStored<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function getLogActor() {
+  return localStorage.getItem("currentUser")?.trim() || "Unknown user";
 }
 
 function createProductId(products: Product[]) {
@@ -191,6 +196,7 @@ export default function Inventory() {
         id: `${Date.now()}-${Math.random()}`,
         productId: product.id,
         action: previousProduct ? "updated" : "created",
+        actor: getLogActor(),
         timestamp: new Date().toISOString(),
         before: previousProduct,
         after: product,
@@ -262,6 +268,7 @@ export default function Inventory() {
           id: `${Date.now()}-${Math.random()}`,
           productId: deletedProduct.id,
           action: "deleted",
+          actor: getLogActor(),
           timestamp: new Date().toISOString(),
           before: deletedProduct,
           after: null,
@@ -509,7 +516,10 @@ export default function Inventory() {
                             </span>
                             <span className="font-mono text-sm text-cyan-300">{log.productId}</span>
                           </div>
-                          <time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time>
+                          <div className="flex flex-col items-end gap-1">
+                            <time className="text-xs text-slate-400">{new Date(log.timestamp).toLocaleString()}</time>
+                            <span className="text-xs text-slate-300">By {log.actor || "Unknown user"}</span>
+                          </div>
                         </div>
                         {log.action === "updated" && log.before && log.after ? (
                           <div className="grid gap-4 pt-4 md:grid-cols-2">
@@ -526,7 +536,12 @@ export default function Inventory() {
                             </div>
                           </div>
                         ) : (log.after || log.before) ? (
-                          <div className="pt-4">{renderProductSnapshot((log.after || log.before)!)}</div>
+                          <div className="pt-4">
+                            <p className="mb-3 text-xs text-amber-300">
+                              {log.action === "created" ? "Added product details" : "Removed product details"}
+                            </p>
+                            {renderProductSnapshot((log.after || log.before)!)}
+                          </div>
                         ) : null}
                       </article>
                     ))}
