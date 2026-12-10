@@ -55,7 +55,7 @@ function toNumber(value: string) {
 }
 
 export default function InventoryStockTransferForm({ warehouses, stock, onBack, onSaved }: Props) {
-  const [fromId, setFromId] = useState("");
+  const [fromId, setFromId] = useState(() => (warehouses.length === 1 ? warehouses[0].id : ""));
   const [toId, setToId] = useState("");
   const [transferredAt, setTransferredAt] = useState(() => toLocalDateTimeValue(new Date()));
   const [challanNumber, setChallanNumber] = useState("");
@@ -177,7 +177,16 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-slate-300">
               From *
-              <select value={fromId} onChange={(event) => { setFromId(event.target.value); setRows([]); }} className={fieldClass} aria-label="Source store or warehouse">
+              <select
+                value={fromId}
+                onChange={(event) => {
+                  setFromId(event.target.value);
+                  if (event.target.value === toId) setToId("");
+                  setRows([]);
+                }}
+                className={fieldClass}
+                aria-label="Source store or warehouse"
+              >
                 <option value="">Select source store/warehouse</option>
                 {warehouses.map((warehouse) => (
                   <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
@@ -188,9 +197,11 @@ export default function InventoryStockTransferForm({ warehouses, stock, onBack, 
               To *
               <select value={toId} onChange={(event) => setToId(event.target.value)} className={fieldClass} aria-label="Destination store or warehouse">
                 <option value="">Select destination store/warehouse</option>
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
-                ))}
+                {warehouses
+                  .filter((warehouse) => warehouse.id !== fromId)
+                  .map((warehouse) => (
+                    <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
+                  ))}
               </select>
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-300">
