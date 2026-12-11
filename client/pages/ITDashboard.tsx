@@ -1,6 +1,5 @@
 import AppNav from "@/components/Navigation";
 import LoadingScreen from "@/components/LoadingScreen";
-import ItAiAssistant from "@/components/it-ai-assistant";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -483,8 +482,6 @@ export default function ITDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900 animate-fade-in">
-      <ItAiAssistant />
-
       {/* Backup Progress Overlay */}
       {isBackingUp && backupProgress && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
