@@ -901,6 +901,8 @@ export default function Inventory() {
                 warehouses={warehouses}
                 categories={categories}
                 units={unitOptions}
+                vendors={vendors}
+                onVendorsChange={setVendors}
                 onStockUpdated={refreshStock}
                 onSaveProducts={(changes, nextCategories) => {
                   setProducts((current) => current
