@@ -1,5 +1,4 @@
-import { Routes, Route, useLocation } from "react-router-dom";
-import ItAiAssistant from "@/components/it-ai-assistant";
+import { Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -24,8 +23,6 @@ import Helpdesk from "./pages/Helpdesk";
 import HelpdeskSettings from "./pages/HelpdeskSettings";
 
 export default function App() {
-  const { pathname } = useLocation();
-
   return (
     <>
       <Routes>
@@ -58,7 +55,6 @@ export default function App() {
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-      {pathname !== "/login" && <ItAiAssistant />}
     </>
   );
 }
