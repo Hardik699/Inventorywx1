@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, FileSpreadsheet, FileText, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
+import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
@@ -516,6 +517,68 @@ export default function InventoryPurchases({
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
     : purchaseLogs;
 
+  const exportSummaryTable = (): ExportTable => ({
+    headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Total", "Status"],
+    rows: filteredPurchases.map((purchase) => [
+      purchase.purchaseId,
+      purchase.invoice,
+      new Date(purchase.purchasedAt).toLocaleString(),
+      purchase.warehouseName,
+      purchase.vendor,
+      formatAmount(purchase.total),
+      purchase.status,
+    ]),
+  });
+
+  const exportAllExcel = () => exportExcel("purchases", [{
+    name: "Purchases",
+    table: {
+      headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Status", "Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
+      rows: filteredPurchases.flatMap((purchase) => purchase.items.map((item) => [
+        purchase.purchaseId,
+        purchase.invoice,
+        new Date(purchase.purchasedAt).toLocaleString(),
+        purchase.warehouseName,
+        purchase.vendor,
+        purchase.status,
+        item.productName,
+        item.category,
+        item.variation,
+        item.unit,
+        item.price,
+        item.quantity,
+        item.total,
+      ])),
+    },
+  }]);
+
+  const exportAllPdf = () => exportPdf({ filename: "purchases", title: "Purchases", table: exportSummaryTable() });
+
+  const exportPurchasePdf = (purchase: Purchase) => exportPdf({
+    filename: `purchase-${purchase.purchaseId}`,
+    title: `Purchase ${purchase.purchaseId}`,
+    meta: [
+      `Invoice: ${purchase.invoice}`,
+      `Date: ${new Date(purchase.purchasedAt).toLocaleString()}`,
+      `Warehouse: ${purchase.warehouseName}`,
+      `Vendor: ${purchase.vendor}`,
+      `Status: ${purchase.status}`,
+    ],
+    table: {
+      headers: ["Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
+      rows: purchase.items.map((item) => [
+        item.productName,
+        item.category,
+        item.variation,
+        item.unit,
+        formatAmount(item.price),
+        item.quantity,
+        formatAmount(item.total),
+      ]),
+    },
+    footer: [`Grand total: ${formatAmount(purchase.total)}`],
+  });
+
   return (
     <section>
       {view === "list" ? (
@@ -528,7 +591,17 @@ export default function InventoryPurchases({
                 Pending purchases do not add stock until they are approved.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {filteredPurchases.length > 0 && (
+                <>
+                  <Button type="button" variant="outline" onClick={exportAllExcel} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                    <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+                  </Button>
+                  <Button type="button" variant="outline" onClick={exportAllPdf} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+                    <FileText className="mr-2 h-4 w-4" /> Download PDF
+                  </Button>
+                </>
+              )}
               <Button type="button" variant="outline" onClick={() => { setSelectedPurchaseId(null); setView("logs"); }} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
                 <History className="mr-2 h-4 w-4" /> Log
               </Button>
@@ -583,6 +656,9 @@ export default function InventoryPurchases({
                         </td>
                         <td className="px-4 py-4 text-right" onClick={(event) => event.stopPropagation()}>
                           <div className="flex justify-end gap-1">
+                            <Button type="button" variant="outline" size="sm" onClick={() => exportPurchasePdf(purchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white" aria-label={`Download PDF for purchase ${purchase.invoice}`}>
+                              <FileText className="h-4 w-4" />
+                            </Button>
                             {purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
                             <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
                               <Pencil className="h-4 w-4" />
@@ -630,6 +706,7 @@ export default function InventoryPurchases({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => exportPurchasePdf(selectedPurchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white"><FileText className="mr-2 h-4 w-4" /> PDF</Button>
               <Button type="button" variant="outline" onClick={() => setView("logs")} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"><History className="mr-2 h-4 w-4" /> Log</Button>
               {selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
               <Button type="button" variant="outline" onClick={() => editPurchase(selectedPurchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Pencil className="mr-2 h-4 w-4" /> Edit</Button>

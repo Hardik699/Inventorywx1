@@ -1,6 +1,8 @@
 import { Fragment, useMemo, useState } from "react";
-import { Activity, Search } from "lucide-react";
+import { Activity, FileSpreadsheet, FileText, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { exportExcel, exportPdf, formatQuantityForExport, type ExportTable } from "@/lib/inventory-export";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
   Select,
@@ -90,12 +92,46 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
   const quantityFor = (productId: string, variation: string, unit: string, warehouseId: string) =>
     stock.find((entry) => entry.productId === productId && entry.variation === variation && entry.unit === unit && entry.warehouseId === warehouseId)?.quantity || 0;
 
+  const buildTable = (selected: typeof groups): ExportTable => ({
+    headers: ["No.", "Product name", "Category", "Variation", ...visibleWarehouses.map((warehouse) => warehouse.name), "Total"],
+    rows: selected.flatMap((group, groupIndex) =>
+      group.variations.map(({ variation, unit }) => {
+        const suffix = unit !== "—" ? ` ${unit}` : "";
+        const total = visibleWarehouses.reduce((sum, warehouse) => sum + quantityFor(group.product.id, variation, unit, warehouse.id), 0);
+        return [
+          groupIndex + 1,
+          group.product.name,
+          group.product.category,
+          unit !== "—" ? `${variation} - ${unit}` : variation,
+          ...visibleWarehouses.map((warehouse) => `${formatQuantityForExport(quantityFor(group.product.id, variation, unit, warehouse.id))}${suffix}`),
+          `${formatQuantityForExport(total)}${suffix}`,
+        ];
+      }),
+    ),
+  });
+
+  const exportLiveStockExcel = () => exportExcel("live-stock", [{ name: "Live Stock", table: buildTable(groups) }]);
+  const exportLiveStockPdf = () =>
+    exportPdf({ filename: "live-stock", title: "Live Stock", meta: [`Warehouses: ${visibleWarehouses.map((warehouse) => warehouse.name).join(", ") || "-"}`], table: buildTable(groups) });
+  const exportProductPdf = (group: (typeof groups)[number]) =>
+    exportPdf({ filename: `live-stock-${group.product.id}`, title: `Live Stock - ${group.product.name}`, meta: [`Category: ${group.product.category || "-"}`], table: buildTable([group]) });
+
   return (
     <section>
-      <div className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory overview</p>
-        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Live Stock</h1>
-        <p className="mt-1 text-sm text-slate-400">See approved stock quantities for every item across your warehouses.</p>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">Inventory overview</p>
+          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Live Stock</h1>
+          <p className="mt-1 text-sm text-slate-400">See approved stock quantities for every item across your warehouses.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={exportLiveStockExcel} disabled={!groups.length} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+            <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+          </Button>
+          <Button type="button" variant="outline" onClick={exportLiveStockPdf} disabled={!groups.length} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+            <FileText className="mr-2 h-4 w-4" /> Download PDF
+          </Button>
+        </div>
       </div>
 
       <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-3">
@@ -140,6 +176,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
                   <th className="px-4 py-3">Variation</th>
                   {visibleWarehouses.map((warehouse) => <th key={warehouse.id} className="min-w-32 px-4 py-3">{warehouse.name}</th>)}
                   <th className="px-4 py-3 text-right">Total</th>
+                  <th className="px-4 py-3 text-right">PDF</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/80">
@@ -162,6 +199,13 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
                             return <td key={warehouse.id} className="px-4 py-3 text-slate-200">{formatQuantity(quantity)}{unit !== "—" ? ` ${unit}` : ""}</td>;
                           })}
                           <td className="px-4 py-3 text-right font-semibold text-white">{formatQuantity(total)}{unit !== "—" ? ` ${unit}` : ""}</td>
+                          {variationIndex === 0 && (
+                            <td rowSpan={variations.length} className="px-4 py-3 text-right align-top">
+                              <Button type="button" variant="outline" size="sm" onClick={() => exportProductPdf({ product, variations })} aria-label={`Download PDF for ${product.name}`} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+                                <FileText className="h-4 w-4" />
+                              </Button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}

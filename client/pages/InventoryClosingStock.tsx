@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Pencil, Plus, Trash2 } from "lucide-react";
+import { ClipboardList, FileSpreadsheet, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryClosingStockForm from "@/pages/InventoryClosingStockForm";
 import InventoryClosingStockDetail, { type ClosingStockRecord } from "@/pages/InventoryClosingStockDetail";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
 
 type Warehouse = { id: string; name: string; address: string };
 type Product = {
@@ -42,6 +43,69 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
   const [viewingRecord, setViewingRecord] = useState<ClosingStockRecord | null>(null);
   const isAdmin = localStorage.getItem("userRole") === "admin";
   const recordPager = usePagination(records);
+
+  const recordDate = (record: ClosingStockRecord) => new Date(record.recordedAt).toLocaleString("en-IN");
+  const signedDifference = (line: ClosingStockRecord["lines"][number]) => {
+    const difference = line.countedQuantity - line.systemQuantity;
+    return difference > 0 ? `+${difference}` : String(difference);
+  };
+
+  const exportAllExcel = () => exportExcel("closing-stock", [{
+    name: "Closing Stock",
+    table: {
+      headers: ["Closing ID", "Date", "Warehouse", "Recorded by", "Status", "Approved by", "Product", "Category", "Variation", "Unit", "System Qty", "Counted Qty", "Difference"],
+      rows: records.flatMap((record) => record.lines.map((line) => [
+        record.id,
+        recordDate(record),
+        record.warehouseName,
+        record.recordedBy || "-",
+        record.status,
+        record.approvedBy || "-",
+        line.productName,
+        line.category || "-",
+        line.variation || "-",
+        line.unit || "-",
+        line.systemQuantity,
+        line.countedQuantity,
+        signedDifference(line),
+      ])),
+    },
+  }]);
+
+  const exportAllPdf = () => exportPdf({
+    filename: "closing-stock",
+    title: "Closing Stock",
+    table: {
+      headers: ["Date", "Closing ID", "Warehouse", "Recorded by", "Status"],
+      rows: records.map((record) => [recordDate(record), record.id, record.warehouseName, record.recordedBy || "-", record.status]),
+    },
+  });
+
+  const exportClosingPdf = (record: ClosingStockRecord) => {
+    const table: ExportTable = {
+      headers: ["Product", "Category", "Variation", "Unit", "System Qty", "Counted Qty", "Difference"],
+      rows: record.lines.map((line) => [
+        line.productName,
+        line.category || "-",
+        line.variation || "-",
+        line.unit || "-",
+        line.systemQuantity,
+        line.countedQuantity,
+        signedDifference(line),
+      ]),
+    };
+    exportPdf({
+      filename: `closing-stock-${record.id}`,
+      title: `Closing Stock ${record.id}`,
+      meta: [
+        `Date: ${recordDate(record)}`,
+        `Warehouse: ${record.warehouseName}`,
+        `Recorded by: ${record.recordedBy || "-"}`,
+        `Status: ${record.status}${record.status === "Approved" && record.approvedBy ? ` by ${record.approvedBy}` : ""}`,
+      ],
+      table,
+    });
+  };
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -139,14 +203,26 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
           <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Closing Stock</h1>
           <p className="mt-1 text-sm text-slate-400">Saved stock counts for each store and warehouse.</p>
         </div>
-        <Button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="bg-cyan-600 text-white hover:bg-cyan-500"
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          Add Closing Stock
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {records.length > 0 && (
+            <>
+              <Button type="button" variant="outline" onClick={exportAllExcel} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+              </Button>
+              <Button type="button" variant="outline" onClick={exportAllPdf} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+                <FileText className="mr-2 h-4 w-4" /> Download PDF
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="bg-cyan-600 text-white hover:bg-cyan-500"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Add Closing Stock
+          </Button>
+        </div>
       </div>
 
       {loadError && (
@@ -180,6 +256,19 @@ export default function InventoryClosingStock({ products, warehouses, stock, onS
                   <td className="px-4 py-3">{record.recordedBy || "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          exportClosingPdf(record);
+                        }}
+                        aria-label={`Download PDF for closing ${record.id}`}
+                        className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white"
+                      >
+                        <FileText className="mr-2 h-4 w-4" /> PDF
+                      </Button>
                       <div>
                         <span className={record.status === "Approved" ? "text-emerald-300" : "text-amber-300"}>{record.status}</span>
                         {record.status === "Approved" && record.approvedBy && (
