@@ -1,4 +1,8 @@
+import { randomUUID } from "crypto";
+import fs from "fs";
+import path from "path";
 import { Router, type Request, type RequestHandler } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { InventoryPurchase } from "../models/InventoryPurchase";
 import { InventoryCounter } from "../models/InventoryCounter";
@@ -7,6 +11,27 @@ import { isOfficeRole, requireInventorySession, type InventoryAuthenticatedReque
 
 const currentActor = (req: Request) => (req as InventoryAuthenticatedRequest).inventoryUsername || "Unknown user";
 const ownPurchasesOnly = (req: Request) => (isOfficeRole(req) ? { createdBy: currentActor(req) } : {});
+
+const paymentModes = ["Cash", "UPI", "Cheque", "Bank Transfer", "NEFT", "RTGS", "IMPS", "Debit Card", "Credit Card", "Net Banking", "Wallet", "Credit", "Other"] as const;
+const gstPattern = /^\d{2}[A-Z]{5}\d{4}[A-Z]\d[Z][A-Z\d]$/;
+const panPattern = /^[A-Z]{5}\d{4}[A-Z]$/;
+
+const attachmentDir = path.resolve(process.cwd(), "uploads");
+fs.mkdirSync(attachmentDir, { recursive: true });
+
+const attachmentMimes = new Set(["application/pdf", "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"]);
+
+const attachmentUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, attachmentDir),
+    filename: (_req, file, cb) => cb(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
+  }),
+  fileFilter: (_req, file, cb) => {
+    if (attachmentMimes.has(file.mimetype)) return cb(null, true);
+    cb(new Error("Unsupported file type"));
+  },
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+}).array("files", 5);
 
 const router = Router();
 const itemSchema = z.object({
@@ -27,6 +52,9 @@ const purchaseSchema = z.object({
   purchasedAt: z.string().min(1),
   items: z.array(itemSchema).min(1),
   total: z.number().min(0),
+  gst: z.string().trim().toUpperCase().refine((value) => !value || gstPattern.test(value), "Invalid GST number").default(""),
+  pan: z.string().trim().toUpperCase().refine((value) => !value || panPattern.test(value), "Invalid PAN number").default(""),
+  paymentMode: z.enum([...paymentModes, ""]).default(""),
 });
 
 const findDuplicateItem = (items: z.infer<typeof itemSchema>[]) => {
@@ -146,6 +174,47 @@ const migrate: RequestHandler = async (req, res) => {
   }
 };
 
+const uploadAttachments: RequestHandler = (req, res) => {
+  attachmentUpload(req, res, async (uploadError) => {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    const removeUploaded = () => Promise.all(files.map((file) => fs.promises.unlink(file.path).catch(() => undefined)));
+    if (uploadError) {
+      await removeUploaded();
+      return res.status(400).json({ success: false, error: "Upload PDF or image files up to 10 MB each." });
+    }
+    if (!files.length) return res.status(400).json({ success: false, error: "Choose at least one PDF or image file." });
+    try {
+      const purchase = await InventoryPurchase.findOneAndUpdate(
+        { purchaseId: req.params.purchaseId, status: { $in: ["Pending", "Approved"] }, ...ownPurchasesOnly(req) },
+        {
+          $push: {
+            attachments: {
+              $each: files.map((file) => ({
+                originalName: file.originalname,
+                filename: file.filename,
+                url: `/uploads/${file.filename}`,
+                mimeType: file.mimetype,
+                size: file.size,
+                uploadedBy: currentActor(req),
+              })),
+            },
+            activity: { action: "updated", actor: currentActor(req), summary: [`${files.length} attachment${files.length === 1 ? "" : "s"} added`] },
+          },
+        },
+        { new: true },
+      );
+      if (!purchase) {
+        await removeUploaded();
+        return res.status(404).json({ success: false, error: "Purchase not found." });
+      }
+      res.status(201).json({ success: true, data: purchase });
+    } catch {
+      await removeUploaded();
+      res.status(500).json({ success: false, error: "Could not save the attachments." });
+    }
+  });
+};
+
 const update: RequestHandler = async (req, res) => {
   const parsed = purchaseSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: "Complete all purchase fields and items." });
@@ -234,6 +303,7 @@ router.get("/stock", stock);
 router.post("/", create);
 router.post("/migrate", migrate);
 router.put("/:purchaseId", update);
+router.post("/:purchaseId/attachments", uploadAttachments);
 router.post("/:purchaseId/approve", approve);
 router.post("/:purchaseId/reject", reject);
 router.delete("/:purchaseId", remove);

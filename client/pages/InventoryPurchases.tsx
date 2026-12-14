@@ -73,6 +73,10 @@ type Purchase = {
   createdAt?: string;
   items: SavedPurchaseLine[];
   total: number;
+  gst?: string;
+  pan?: string;
+  paymentMode?: string;
+  attachments?: { originalName: string; url: string; size: number }[];
   status: "Pending" | "Approved";
   activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
 };
@@ -90,6 +94,9 @@ type PurchaseLog = {
 const purchaseStorageKey = "inventory-purchases";
 const inputClass =
   "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
+const nativeSelectClass =
+  "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20";
+const paymentModes = ["Cash", "UPI", "Cheque", "Bank Transfer", "NEFT", "RTGS", "IMPS", "Debit Card", "Credit Card", "Net Banking", "Wallet", "Credit", "Other"];
 const selectClass =
   "h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20";
 
@@ -144,6 +151,20 @@ function asPurchase(record: any): Purchase {
   return { ...record, id: record.purchaseId, purchaseId: record.purchaseId };
 }
 
+async function uploadPurchaseAttachments(purchaseId: string, files: File[]): Promise<Purchase> {
+  const body = new FormData();
+  files.forEach((file) => body.append("files", file));
+  const response = await inventoryFetch(`/api/inventory/purchases/${purchaseId}/attachments`, {
+    method: "POST",
+    credentials: "same-origin",
+    body,
+  });
+  if (redirectIfInventorySessionMissing(response)) throw new Error("Sign in again to continue.");
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.error || "Could not upload attachments.");
+  return asPurchase(result.data);
+}
+
 function formatAmount(value: number) {
   return value.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -186,6 +207,10 @@ export default function InventoryPurchases({
   const [vendor, setVendor] = useState("");
   const [newVendor, setNewVendor] = useState("");
   const [invoice, setInvoice] = useState("");
+  const [gst, setGst] = useState("");
+  const [pan, setPan] = useState("");
+  const [paymentMode, setPaymentMode] = useState("Cash");
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
   const [openSuggestionLineId, setOpenSuggestionLineId] = useState<string | null>(null);
@@ -221,6 +246,10 @@ export default function InventoryPurchases({
     setVendor("");
     setNewVendor("");
     setInvoice("");
+    setGst("");
+    setPan("");
+    setPaymentMode("Cash");
+    setAttachmentFiles([]);
     setPurchasedAt(localDateTime());
     setLines([createLine()]);
     setError("");
@@ -397,15 +426,27 @@ export default function InventoryPurchases({
       vendor,
       invoice: invoice.trim(),
       purchasedAt,
+      gst: gst.trim().toUpperCase(),
+      pan: pan.trim().toUpperCase(),
+      paymentMode,
       items,
       total: items.reduce((sum, item) => sum + item.total, 0),
     };
     setSavingPurchase(true);
     try {
-      const saved = asPurchase(await inventoryRequest<any>(editingPurchaseId ? `/${editingPurchaseId}` : "", {
+      const created = asPurchase(await inventoryRequest<any>(editingPurchaseId ? `/${editingPurchaseId}` : "", {
         method: editingPurchaseId ? "PUT" : "POST",
         body: JSON.stringify(payload),
       }));
+      let saved = created;
+      if (attachmentFiles.length) {
+        try {
+          saved = await uploadPurchaseAttachments(created.purchaseId, attachmentFiles);
+        } catch (uploadError) {
+          window.alert(`Purchase saved, but the attachments failed: ${uploadError instanceof Error ? uploadError.message : "upload error"}. Open the purchase and use Edit to add them again.`);
+        }
+        setAttachmentFiles([]);
+      }
       onSaveProducts([...changedProducts.values()], nextCategories);
       setPurchases((current) => editingPurchaseId
         ? current.map((item) => item.purchaseId === saved.purchaseId ? saved : item)
@@ -437,6 +478,14 @@ export default function InventoryPurchases({
     }
   };
 
+  const editingAttachments = purchases.find((purchase) => purchase.purchaseId === editingPurchaseId)?.attachments ?? [];
+
+  const addAttachmentFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    setAttachmentFiles((current) => [...current, ...picked].slice(0, 5));
+  };
+
   const canApprove = (["admin", "it", "hr"] as string[]).includes(localStorage.getItem("userRole") || "");
 
   const approvePurchase = async (purchase: Purchase) => {
@@ -459,6 +508,10 @@ export default function InventoryPurchases({
     setNewVendor("");
     setInvoice(purchase.invoice);
     setPurchasedAt(purchase.purchasedAt);
+    setGst(purchase.gst || "");
+    setPan(purchase.pan || "");
+    setPaymentMode(purchase.paymentMode || "Cash");
+    setAttachmentFiles([]);
     setLines(purchase.items.map((item) => {
       const product = products.find((entry) => entry.id === item.productId);
       const variation = product?.variations.find((entry) => entry.preset === item.variation && entry.unit === item.unit);
@@ -701,6 +754,9 @@ export default function InventoryPurchases({
                 <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
                 <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
+                <div><dt className="text-slate-400">GST</dt><dd className="mt-1 text-white">{selectedPurchase.gst || "-"}</dd></div>
+                <div><dt className="text-slate-400">PAN</dt><dd className="mt-1 text-white">{selectedPurchase.pan || "-"}</dd></div>
+                <div><dt className="text-slate-400">Payment mode</dt><dd className="mt-1 text-white">{selectedPurchase.paymentMode || "-"}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Purchase date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Recorded on</dt><dd className="mt-1 text-white">{selectedPurchase.createdAt ? new Date(selectedPurchase.createdAt).toLocaleString() : "-"}</dd></div>
               </dl>
@@ -712,6 +768,19 @@ export default function InventoryPurchases({
               <p className="mt-2 text-xs text-slate-400">{selectedPurchase.status === "Pending" ? "Pending approval; stock has not changed." : "Approved; quantities are included in Live Stock."}</p>
             </div>
           </div>
+          {selectedPurchase.attachments && selectedPurchase.attachments.length > 0 && (
+            <div className="mt-5 rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+              <h2 className="mb-4 font-semibold text-white">Bill documents</h2>
+              <ul className="space-y-2">
+                {selectedPurchase.attachments.map((file) => (
+                  <li key={file.url} className="text-sm">
+                    <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                    <span className="ml-2 text-xs text-slate-500">{Math.max(1, Math.round(file.size / 1024))} KB</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
             <div className="border-b border-slate-700 px-5 py-4"><h2 className="font-semibold text-white">Items</h2></div>
             <div className="overflow-x-auto">
@@ -813,6 +882,46 @@ export default function InventoryPurchases({
                   <Input type="datetime-local" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} required className={`${inputClass} [color-scheme:dark]`} />
                   <span className="block text-xs font-normal text-slate-400">Defaults to now; change it if needed.</span>
                 </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  GST number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  <Input value={gst} onChange={(event) => setGst(event.target.value.toUpperCase())} placeholder="e.g. 22AAAAA0000A1Z5" maxLength={15} className={inputClass} />
+                </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  PAN number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  <Input value={pan} onChange={(event) => setPan(event.target.value.toUpperCase())} placeholder="e.g. ABCDE1234F" maxLength={10} className={inputClass} />
+                </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  Payment mode
+                  <select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value)} className={nativeSelectClass}>
+                    {paymentModes.map((mode) => <option key={mode} value={mode} className="bg-slate-900">{mode}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-5 border-t border-slate-700 pt-5">
+                <p className="text-sm font-medium text-slate-300">Bill documents <span className="text-xs font-normal text-slate-500">(optional, PDF or image)</span></p>
+                {editingAttachments.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {editingAttachments.map((file) => (
+                      <li key={file.url} className="text-sm">
+                        <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-600 bg-slate-950/40 px-4 py-6 text-center text-sm text-slate-400 hover:border-cyan-500/60 hover:text-cyan-300">
+                  <span>Click to choose PDF or image files (up to 5, 10 MB each)</span>
+                  <input type="file" accept="application/pdf,image/*" multiple onChange={addAttachmentFiles} className="sr-only" />
+                </label>
+                {attachmentFiles.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {attachmentFiles.map((file, index) => (
+                      <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200">
+                        <span className="truncate">{file.name}</span>
+                        <Button type="button" variant="ghost" size="icon" onClick={() => setAttachmentFiles((current) => current.filter((_, position) => position !== index))} className="text-slate-400 hover:bg-slate-800 hover:text-red-300" aria-label={`Remove ${file.name}`}><X className="h-4 w-4" /></Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </section>
 
