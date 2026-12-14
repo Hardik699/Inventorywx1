@@ -28,6 +28,26 @@ const purchaseSchema = z.object({
   total: z.number().min(0),
 });
 
+const findDuplicateItem = (items: z.infer<typeof itemSchema>[]) => {
+  const seen = new Set<string>();
+  return items.find((item) => {
+    const key = `${item.productId}::${item.variation.trim().toLowerCase()}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+};
+
+async function hasDuplicateBill(vendor: string, invoice: string, excludePurchaseId?: string) {
+  const existing = await InventoryPurchase.exists({
+    vendor,
+    invoice,
+    status: { $nin: ["Voided", "Rejected"] },
+    ...(excludePurchaseId ? { purchaseId: { $ne: excludePurchaseId } } : {}),
+  }).collation({ locale: "en", strength: 2 });
+  return Boolean(existing);
+}
+
 async function nextPurchaseId() {
   const year = new Date().getFullYear();
   const counter = await InventoryCounter.findOneAndUpdate(
@@ -81,7 +101,14 @@ const stock: RequestHandler = async (_req, res) => {
 const create: RequestHandler = async (req, res) => {
   const parsed = purchaseSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: "Complete all purchase fields and items." });
+  const duplicateItem = findDuplicateItem(parsed.data.items);
+  if (duplicateItem) {
+    return res.status(409).json({ success: false, error: `${duplicateItem.productName} (${duplicateItem.variation}) is already in this purchase.` });
+  }
   try {
+    if (await hasDuplicateBill(parsed.data.vendor, parsed.data.invoice)) {
+      return res.status(409).json({ success: false, error: "This bill or invoice number is already recorded for this vendor." });
+    }
     const purchaseId = await nextPurchaseId();
     const purchase = await InventoryPurchase.create({
       ...parsed.data,
@@ -121,7 +148,14 @@ const migrate: RequestHandler = async (req, res) => {
 const update: RequestHandler = async (req, res) => {
   const parsed = purchaseSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: "Complete all purchase fields and items." });
+  const duplicateItem = findDuplicateItem(parsed.data.items);
+  if (duplicateItem) {
+    return res.status(409).json({ success: false, error: `${duplicateItem.productName} (${duplicateItem.variation}) is already in this purchase.` });
+  }
   try {
+    if (await hasDuplicateBill(parsed.data.vendor, parsed.data.invoice, req.params.purchaseId)) {
+      return res.status(409).json({ success: false, error: "This bill or invoice number is already recorded for this vendor." });
+    }
     const purchase = await InventoryPurchase.findOneAndUpdate(
       { purchaseId: req.params.purchaseId, status: { $in: ["Pending", "Approved"] } },
       { $set: parsed.data, $push: { activity: { action: "updated", actor: currentActor(req), summary: ["Purchase details updated"] } } },
