@@ -36,6 +36,14 @@ type ReportCard = {
   icon: typeof ShoppingCart;
 };
 
+type ExportHistoryEntry = {
+  exportId: string;
+  reportKind: ReportKind;
+  format: "excel" | "pdf";
+  exportedBy: string;
+  createdAt: string;
+};
+
 const reports: ReportCard[] = [
   { kind: "purchases", title: "Purchase Report", description: "Purchase orders, vendors, dates, and totals.", icon: ShoppingCart },
   { kind: "category", title: "Category-wise Purchase Report", description: "Quantity and spend grouped by product category.", icon: Tags },
@@ -110,6 +118,8 @@ export default function InventoryReports() {
   const [activeReport, setActiveReport] = useState<ReportKind | null>(null);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [warehouseId, setWarehouseId] = useState("all");
+  const [exportHistory, setExportHistory] = useState<ExportHistoryEntry[]>([]);
+  const [exporting, setExporting] = useState<string | null>(null);
 
   const loadPurchases = useCallback(async () => {
     setLoading(true);
@@ -127,9 +137,22 @@ export default function InventoryReports() {
     }
   }, []);
 
+  const loadExportHistory = useCallback(async () => {
+    try {
+      const response = await inventoryFetch("/api/inventory/report-exports");
+      if (redirectIfInventorySessionMissing(response)) return;
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Could not load export history.");
+      setExportHistory(result.data as ExportHistoryEntry[]);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load export history.");
+    }
+  }, []);
+
   useEffect(() => {
     void loadPurchases();
-  }, [loadPurchases]);
+    void loadExportHistory();
+  }, [loadPurchases, loadExportHistory]);
 
   const warehouses = useMemo(() => {
     const items = new Map<string, string>();
@@ -157,18 +180,54 @@ export default function InventoryReports() {
     ];
   };
 
-  const downloadReport = (kind: ReportKind, records = purchases) => {
-    const report = reports.find((item) => item.kind === kind)!;
-    exportExcel(`${kind}-purchase-report`, [{ name: report.title, table: buildTable(kind, records) }]);
+  const recordExport = async (kind: ReportKind, format: "excel" | "pdf", useFilters: boolean) => {
+    const range = useFilters ? dateRangeKeys(dateRange) : { from: "", to: "" };
+    const selectedWarehouse = useFilters ? warehouses.find(([id]) => id === warehouseId)?.[1] || "All warehouses" : "All warehouses";
+    const response = await inventoryFetch("/api/inventory/report-exports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reportKind: kind, format, dateFrom: range.from, dateTo: range.to, warehouseName: selectedWarehouse }),
+    });
+    if (redirectIfInventorySessionMissing(response)) return false;
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || "Could not record report export.");
+    setExportHistory((current) => [result.data as ExportHistoryEntry, ...current].slice(0, 500));
+    return true;
   };
 
-  const exportCurrentReport = (format: "excel" | "pdf") => {
+  const downloadReport = async (kind: ReportKind) => {
+    const report = reports.find((item) => item.kind === kind)!;
+    const key = `${kind}:excel`;
+    setExporting(key);
+    setError("");
+    try {
+      if (await recordExport(kind, "excel", false)) {
+        exportExcel(`${kind}-purchase-report`, [{ name: report.title, table: buildTable(kind, purchases) }]);
+      }
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : "Could not export report.");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportCurrentReport = async (format: "excel" | "pdf") => {
     if (!activeReport || !table || !selectedCard) return;
-    const filename = `${activeReport}-purchase-report`;
-    if (format === "excel") {
-      exportExcel(filename, [{ name: selectedCard.title, table }]);
-    } else {
-      exportPdf({ filename, title: selectedCard.title, meta: filterMeta(), table });
+    const key = `${activeReport}:${format}`;
+    setExporting(key);
+    setError("");
+    try {
+      if (!await recordExport(activeReport, format, true)) return;
+      const filename = `${activeReport}-purchase-report`;
+      if (format === "excel") {
+        exportExcel(filename, [{ name: selectedCard.title, table }]);
+      } else {
+        exportPdf({ filename, title: selectedCard.title, meta: filterMeta(), table });
+      }
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : "Could not export report.");
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -183,8 +242,8 @@ export default function InventoryReports() {
           </div>
         </div>
         {activeReport && <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => exportCurrentReport("excel")} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button>
-          <Button type="button" onClick={() => exportCurrentReport("pdf")} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><FileText className="mr-2 h-4 w-4" />Export PDF</Button>
+          <Button type="button" variant="outline" disabled={Boolean(exporting)} onClick={() => void exportCurrentReport("excel")} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><FileSpreadsheet className="mr-2 h-4 w-4" />Export Excel</Button>
+          <Button type="button" disabled={Boolean(exporting)} onClick={() => void exportCurrentReport("pdf")} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><FileText className="mr-2 h-4 w-4" />Export PDF</Button>
         </div>}
       </div>
 
@@ -204,7 +263,7 @@ export default function InventoryReports() {
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button type="button" onClick={() => setActiveReport(kind)} className="bg-cyan-500 text-slate-950 hover:bg-cyan-400"><BarChart3 className="mr-2 h-4 w-4" />Open report</Button>
-                  <Button type="button" variant="outline" onClick={() => downloadReport(kind)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Download className="mr-2 h-4 w-4" />Download Excel</Button>
+                  <Button type="button" variant="outline" disabled={Boolean(exporting)} onClick={() => void downloadReport(kind)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Download className="mr-2 h-4 w-4" />Download Excel</Button>
                 </div>
               </article>
             ))}
@@ -245,6 +304,22 @@ export default function InventoryReports() {
           </div>
         </>
       )}
+
+      <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50 shadow-xl">
+        <div className="border-b border-slate-700 px-4 py-3">
+          <h2 className="font-semibold text-white">Export History</h2>
+          <p className="mt-1 text-xs text-slate-400">Recent report downloads and exports</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="border-b border-slate-700 bg-slate-800/70 text-xs uppercase tracking-wide text-slate-400"><tr><th className="px-4 py-3 font-medium">Export ID</th><th className="px-4 py-3 font-medium">Report</th><th className="px-4 py-3 font-medium">Exported At</th><th className="px-4 py-3 font-medium">Exported By</th></tr></thead>
+            <tbody className="divide-y divide-slate-700/80">
+              {exportHistory.map((entry) => <tr key={entry.exportId} className="text-slate-200"><td className="whitespace-nowrap px-4 py-3 font-mono text-cyan-300">{entry.exportId}</td><td className="px-4 py-3">{reports.find((report) => report.kind === entry.reportKind)?.title || entry.reportKind} · {entry.format.toUpperCase()}</td><td className="whitespace-nowrap px-4 py-3 text-slate-400">{new Date(entry.createdAt).toLocaleString("en-IN")}</td><td className="px-4 py-3 text-slate-300">{entry.exportedBy}</td></tr>)}
+              {!exportHistory.length && <tr><td colSpan={4} className="px-4 py-10 text-center text-slate-500">No reports exported yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
   );
 }

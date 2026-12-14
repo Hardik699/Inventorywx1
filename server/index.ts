@@ -38,6 +38,7 @@ import { inventoryStockTransferRouter } from "./routes/inventory-stock-transfers
 import { inventoryVariationReportRouter } from "./routes/inventory-variation-report";
 import { usersRouter } from "./routes/users";
 import { inventoryUsersRouter } from "./routes/inventory-users";
+import { inventoryReportExportsRouter } from "./routes/inventory-report-exports";
 
 export function createServer() {
   const app = express();
@@ -80,6 +81,7 @@ export function createServer() {
   app.use("/api/auth", authRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/inventory/users", inventoryUsersRouter);
+  app.use("/api/inventory/report-exports", inventoryReportExportsRouter);
   app.use("/api/inventory/purchases", inventoryPurchasesRouter);
   app.use("/api/inventory/catalog", inventoryCatalogRouter);
   app.use("/api/inventory/closing-stock", inventoryClosingStockRouter);
