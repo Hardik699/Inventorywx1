@@ -62,7 +62,7 @@ export default function Login() {
         // Show success dialog
         setSuccessDialog(true);
         setTimeout(() => {
-          navigate("/");
+          navigate(result.data.role === "office" ? "/inventory" : "/");
         }, 1500);
       } else {
         // Determine specific error message

@@ -482,7 +482,6 @@ export default function ITDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900 animate-fade-in">
-
       {/* Backup Progress Overlay */}
       {isBackingUp && backupProgress && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">

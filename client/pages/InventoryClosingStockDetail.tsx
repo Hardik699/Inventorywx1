@@ -17,6 +17,7 @@ export type ClosingStockRecord = {
   warehouseName: string;
   recordedBy: string;
   recordedAt: string;
+  createdAt?: string;
   status: "Pending" | "Approved";
   approvedBy: string;
   approvedAt: string;
@@ -54,8 +55,12 @@ export default function InventoryClosingStockDetail({ record, onBack }: Props) {
 
       <dl className="mb-6 grid gap-4 rounded-xl border border-slate-700 bg-slate-900/50 p-5 text-sm shadow-xl sm:grid-cols-2 lg:grid-cols-3">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-400">Date</dt>
+          <dt className="text-xs uppercase tracking-wide text-slate-400">Date &amp; time</dt>
           <dd className="mt-1 text-slate-100">{new Date(record.recordedAt).toLocaleString("en-IN")}</dd>
+        </div>
+        <div>
+          <dt className="text-xs uppercase tracking-wide text-slate-400">Recorded on</dt>
+          <dd className="mt-1 text-slate-100">{record.createdAt ? new Date(record.createdAt).toLocaleString("en-IN") : "—"}</dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-slate-400">Warehouse</dt>

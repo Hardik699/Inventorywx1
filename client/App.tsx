@@ -21,38 +21,42 @@ import GoogleAppsScriptConfig from "./pages/GoogleAppsScriptConfig";
 import LoginLogs from "./pages/LoginLogs";
 import Helpdesk from "./pages/Helpdesk";
 import HelpdeskSettings from "./pages/HelpdeskSettings";
+import UserManagement from "./pages/UserManagement";
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Index />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/admin" element={<AdminDashboard />} />
-      <Route path="/hr" element={<HRDashboard />} />
-      <Route path="/employee/:employeeId" element={<EmployeeDetailsPage />} />
-      <Route path="/salary" element={<Salary />} />
-      <Route path="/payslip" element={<PayslipPage />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/deshbord" element={<Dashboard />} />
-      <Route path="/inventory" element={<Inventory />} />
-      <Route path="/it" element={<IT />} />
-      <Route path="/it-dashboard" element={<ITDashboard />} />
-      <Route path="/it-deshbord" element={<ITDashboard />} />
-      <Route path="/it-preview/:id" element={<ITPreviewPage />} />
-      <Route path="/system-info" element={<SystemInfo />} />
-      <Route path="/system-info/:slug" element={<SystemInfoDetail />} />
-      <Route path="/pc-laptop-info" element={<PCLaptopInfo />} />
-      <Route path="/demo-data" element={<DemoDataView />} />
-      <Route path="/google-sheets-config" element={<GoogleSheetsConfig />} />
-      <Route
-        path="/google-apps-script-config"
-        element={<GoogleAppsScriptConfig />}
-      />
-      <Route path="/login-logs" element={<LoginLogs />} />
-      <Route path="/helpdesk" element={<Helpdesk />} />
-      <Route path="/helpdesk/settings" element={<HelpdeskSettings />} />
-      {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/" element={<Index />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/hr" element={<HRDashboard />} />
+        <Route path="/employee/:employeeId" element={<EmployeeDetailsPage />} />
+        <Route path="/salary" element={<Salary />} />
+        <Route path="/payslip" element={<PayslipPage />} />
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/deshbord" element={<Dashboard />} />
+        <Route path="/inventory" element={<Inventory />} />
+        <Route path="/it" element={<IT />} />
+        <Route path="/it-dashboard" element={<ITDashboard />} />
+        <Route path="/it-deshbord" element={<ITDashboard />} />
+        <Route path="/it-preview/:id" element={<ITPreviewPage />} />
+        <Route path="/system-info" element={<SystemInfo />} />
+        <Route path="/system-info/:slug" element={<SystemInfoDetail />} />
+        <Route path="/pc-laptop-info" element={<PCLaptopInfo />} />
+        <Route path="/demo-data" element={<DemoDataView />} />
+        <Route path="/google-sheets-config" element={<GoogleSheetsConfig />} />
+        <Route
+          path="/google-apps-script-config"
+          element={<GoogleAppsScriptConfig />}
+        />
+        <Route path="/login-logs" element={<LoginLogs />} />
+        <Route path="/helpdesk" element={<Helpdesk />} />
+        <Route path="/helpdesk/settings" element={<HelpdeskSettings />} />
+        <Route path="/users" element={<UserManagement />} />
+        {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
   );
 }

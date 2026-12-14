@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -28,6 +28,7 @@ import {
 import type { DateRange } from "react-day-picker";
 import { InventoryDateRangePicker, dateRangeKeys } from "@/components/inventory-date-range-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type PurchaseItem = {
@@ -69,16 +70,16 @@ const dateInputClass =
 const hoverCursor = { fill: "rgba(34, 211, 238, 0.08)" };
 
 const tooltipStyle = {
-  backgroundColor: "#2563eb",
-  border: "1px solid #67e8f9",
+  backgroundColor: "#0f172a",
+  border: "1px solid #22d3ee",
   borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(37, 99, 235, 0.35)",
+  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
   color: "#fff",
   fontSize: 12,
 };
 
-const tooltipItemStyle = { color: "#fff" };
-const tooltipLabelStyle = { color: "#e0f2fe", fontWeight: 600 };
+const tooltipItemStyle = { color: "#f8fafc" };
+const tooltipLabelStyle = { color: "#67e8f9", fontWeight: 600 };
 
 function sumBy<T>(rows: T[], key: (r: T) => string, value: (r: T) => number) {
   const map = new Map<string, number>();
@@ -116,29 +117,44 @@ function Empty() {
   return <div className="flex h-64 items-center justify-center text-sm text-slate-500">No purchases match these filters</div>;
 }
 
+type StoreProductRow = { name: string; total: number } & Record<string, string | number>;
+
 export default function InventoryOverview({ totalProducts, totalWarehouses, totalCategories }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedStore, setSelectedStore] = useState("all");
   const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const response = await inventoryFetch("/api/inventory/purchases");
-        if (redirectIfInventorySessionMissing(response)) return;
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Could not load purchases.");
-        setPurchases(result.data as Purchase[]);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load purchases.");
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const loadPurchases = useCallback(async () => {
+    try {
+      const response = await inventoryFetch("/api/inventory/purchases");
+      if (redirectIfInventorySessionMissing(response)) return;
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Could not load purchases.");
+      setPurchases(result.data as Purchase[]);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load purchases.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadPurchases();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadPurchases();
+    };
+    const timer = window.setInterval(refreshWhenVisible, 30000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [loadPurchases]);
 
   const allCategories = useMemo(
     () =>
@@ -152,7 +168,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
     const categorySet = new Set(selectedCategories);
 
     const rows = purchases
-      .filter((p) => p.status !== "Voided")
+      .filter((p) => p.status === "Approved")
       .filter((p) => {
         const date = new Date(p.purchasedAt);
         return (!from || date >= from) && (!to || date <= to);
@@ -164,7 +180,9 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       .filter((row) => row.items.length > 0);
 
     const total = rows.reduce((s, r) => s + r.total, 0);
-    const allItems = rows.flatMap((r) => r.items.map((i) => ({ ...i, vendor: r.purchase.vendor })));
+    const allItems = rows.flatMap((r) =>
+      r.items.map((i) => ({ ...i, vendor: r.purchase.vendor, warehouseName: r.purchase.warehouseName })),
+    );
 
     const monthMap = new Map<string, { key: string; label: string; total: number; orders: number }>();
     rows.forEach((r) => {
@@ -190,7 +208,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       }, {}),
     )
       .sort((a, b) => b.total - a.total)
-      .slice(0, 8);
+      .slice(0, 7);
 
     return {
       rows,
@@ -198,10 +216,11 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       lineCount: allItems.length,
       avg: rows.length ? total / rows.length : 0,
       vendorCount: new Set(rows.map((r) => r.purchase.vendor)).size,
-      pending: rows.filter((r) => r.purchase.status === "Pending").length,
+      pending: purchases.filter((p) => p.status === "Pending").length,
       approved: rows.filter((r) => r.purchase.status === "Approved").length,
       months: [...monthMap.values()].sort((a, b) => a.key.localeCompare(b.key)),
       topItems,
+      allItems,
       byCategory: sumBy(allItems, (i) => i.category, (i) => i.total),
       byVendor: sumBy(rows, (r) => r.purchase.vendor, (r) => r.total).slice(0, 6),
       byWarehouse: sumBy(rows, (r) => r.purchase.warehouseName, (r) => r.total),
@@ -210,6 +229,24 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
         .slice(0, 6),
     };
   }, [purchases, fromDate, toDate, selectedCategories]);
+
+  const storeNames = useMemo(
+    () => [...new Set(purchases.filter((p) => p.status === "Approved").map((p) => p.warehouseName))].sort(),
+    [purchases],
+  );
+
+  const productsByStore = useMemo(() => {
+    const byProduct = new Map<string, StoreProductRow>();
+    stats.allItems
+      .filter((item) => selectedStore === "all" || item.warehouseName === selectedStore)
+      .forEach((item) => {
+        const row: StoreProductRow = byProduct.get(item.productId) ?? { name: item.productName, total: 0 };
+        row.total += item.total;
+        row[item.warehouseName] = (Number(row[item.warehouseName]) || 0) + item.total;
+        byProduct.set(item.productId, row);
+      });
+    return [...byProduct.values()].sort((a, b) => b.total - a.total);
+  }, [stats.allItems, selectedStore]);
 
   const toggleCategory = (category: string) => {
     setSelectedCategories((current) =>
@@ -309,7 +346,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Purchases" fill="#22d3ee" radius={[6, 6, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
@@ -345,7 +382,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" horizontal={false} />
                 <XAxis type="number" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
                 <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={100} tickLine={false} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" radius={[0, 6, 6, 0]}>
                   {stats.topItems.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
@@ -365,8 +402,42 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
-                <Tooltip contentStyle={tooltipStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <Empty />
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card title="Products by Store" subtitle="Which store each product was purchased for">
+          <div className="mb-4 max-w-xs">
+            <Select value={selectedStore} onValueChange={setSelectedStore}>
+              <SelectTrigger aria-label="Select warehouse or store" className="border-slate-700 bg-slate-900/60 text-slate-200">
+                <SelectValue placeholder="All warehouses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All warehouses</SelectItem>
+                {storeNames.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {productsByStore.length ? (
+            <ResponsiveContainer width="100%" height={Math.max(300, productsByStore.length * 40)}>
+              <BarChart data={productsByStore} layout="vertical" margin={{ left: 10 }}>
+                <CartesianGrid stroke="#334155" strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
+                <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={120} tickLine={false} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Legend wrapperStyle={{ fontSize: 12, color: "#cbd5e1" }} />
+                {storeNames.map((name, i) => (
+                  <Bar key={name} dataKey={name} name={name} stackId="store" fill={COLORS[i % COLORS.length]} />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -385,7 +456,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                     <Cell key={i} fill={COLORS[(i + 2) % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(v)} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} formatter={(v: number) => money(v)} />
                 <Legend wrapperStyle={{ fontSize: 12, color: "#cbd5e1" }} />
               </PieChart>
             </ResponsiveContainer>

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, FileSpreadsheet, FileText, History, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { nextVariationId } from "@/lib/inventory-variation";
+import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
@@ -68,8 +70,14 @@ type Purchase = {
   vendor: string;
   invoice: string;
   purchasedAt: string;
+  createdAt?: string;
   items: SavedPurchaseLine[];
   total: number;
+  gst?: string;
+  pan?: string;
+  paymentMode?: string;
+  remark?: string;
+  attachments?: { originalName: string; url: string; size: number }[];
   status: "Pending" | "Approved";
   activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
 };
@@ -85,9 +93,11 @@ type PurchaseLog = {
 };
 
 const purchaseStorageKey = "inventory-purchases";
-const vendorStorageKey = "inventory-vendors";
 const inputClass =
   "border-slate-600 bg-slate-950/60 text-white placeholder:text-slate-500";
+const nativeSelectClass =
+  "h-10 w-full rounded-md border border-slate-600 bg-slate-950/60 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20";
+const paymentModes = ["Cash", "UPI", "Cheque", "Bank Transfer", "NEFT", "RTGS", "IMPS", "Debit Card", "Credit Card", "Net Banking", "Wallet", "Credit", "Other"];
 const selectClass =
   "h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20";
 
@@ -142,6 +152,20 @@ function asPurchase(record: any): Purchase {
   return { ...record, id: record.purchaseId, purchaseId: record.purchaseId };
 }
 
+async function uploadPurchaseAttachments(purchaseId: string, files: File[]): Promise<Purchase> {
+  const body = new FormData();
+  files.forEach((file) => body.append("files", file));
+  const response = await inventoryFetch(`/api/inventory/purchases/${purchaseId}/attachments`, {
+    method: "POST",
+    credentials: "same-origin",
+    body,
+  });
+  if (redirectIfInventorySessionMissing(response)) throw new Error("Sign in again to continue.");
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.error || "Could not upload attachments.");
+  return asPurchase(result.data);
+}
+
 function formatAmount(value: number) {
   return value.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
@@ -154,6 +178,8 @@ type Props = {
   warehouses: PurchaseWarehouse[];
   categories: string[];
   units: string[];
+  vendors: string[];
+  onVendorsChange: (vendors: string[]) => void;
   onSaveProducts: (
     changes: { product: PurchaseProduct; before: PurchaseProduct | null }[],
     categories: string[],
@@ -166,14 +192,14 @@ export default function InventoryPurchases({
   warehouses,
   categories,
   units,
+  vendors,
+  onVendorsChange,
   onSaveProducts,
   onStockUpdated,
 }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState(true);
   const [savingPurchase, setSavingPurchase] = useState(false);
-  const [vendors, setVendors] = useState<string[]>([]);
-  const [vendorsLoaded, setVendorsLoaded] = useState(false);
   const [view, setView] = useState<"list" | "form" | "detail" | "logs">("list");
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
@@ -182,43 +208,16 @@ export default function InventoryPurchases({
   const [vendor, setVendor] = useState("");
   const [newVendor, setNewVendor] = useState("");
   const [invoice, setInvoice] = useState("");
+  const [gst, setGst] = useState("");
+  const [pan, setPan] = useState("");
+  const [paymentMode, setPaymentMode] = useState("Cash");
+  const [remark, setRemark] = useState("");
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
   const [openSuggestionLineId, setOpenSuggestionLineId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadVendors = async () => {
-      try {
-        const response = await inventoryFetch("/api/inventory/catalog");
-        if (redirectIfInventorySessionMissing(response)) return;
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Could not load vendors.");
-        if (cancelled) return;
-        const legacyVendors = readStored<string[]>(vendorStorageKey, []);
-        const saved: string[] = result.data.vendors;
-        setVendors(saved.length ? saved : legacyVendors);
-        setVendorsLoaded(true);
-      } catch (requestError) {
-        console.error(requestError);
-      }
-    };
-    void loadVendors();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!vendorsLoaded) return;
-    void inventoryFetch("/api/inventory/catalog", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vendors }),
-    }).then(redirectIfInventorySessionMissing);
-  }, [vendorsLoaded, vendors]);
 
   const loadPurchases = async () => {
     setLoadingPurchases(true);
@@ -249,6 +248,11 @@ export default function InventoryPurchases({
     setVendor("");
     setNewVendor("");
     setInvoice("");
+    setGst("");
+    setPan("");
+    setPaymentMode("Cash");
+    setRemark("");
+    setAttachmentFiles([]);
     setPurchasedAt(localDateTime());
     setLines([createLine()]);
     setError("");
@@ -288,6 +292,13 @@ export default function InventoryPurchases({
     });
   };
 
+  useEffect(() => {
+    const missing = [...new Set(purchases.map((purchase) => purchase.vendor))].filter(
+      (name) => name && !vendors.some((existing) => existing.toLowerCase() === name.toLowerCase()),
+    );
+    if (missing.length) onVendorsChange([...vendors, ...missing]);
+  }, [purchases, vendors, onVendorsChange]);
+
   const addVendor = () => {
     const value = newVendor.trim();
     if (!value) return;
@@ -295,7 +306,7 @@ export default function InventoryPurchases({
       setError("This vendor already exists.");
       return;
     }
-    setVendors((current) => [...current, value]);
+    onVendorsChange([...vendors, value]);
     setVendor(value);
     setNewVendor("");
     setError("");
@@ -374,7 +385,7 @@ export default function InventoryPurchases({
       );
       if (!variation) {
         variation = {
-          id: `${Date.now()}-${Math.random()}`,
+          id: nextVariationId(stagedProducts.flatMap((item) => item.variations.map((existing) => existing.id))),
           preset: variationName,
           unit: line.unit,
           price: line.price,
@@ -418,15 +429,28 @@ export default function InventoryPurchases({
       vendor,
       invoice: invoice.trim(),
       purchasedAt,
+      gst: gst.trim().toUpperCase(),
+      pan: pan.trim().toUpperCase(),
+      paymentMode,
+      remark: remark.trim(),
       items,
       total: items.reduce((sum, item) => sum + item.total, 0),
     };
     setSavingPurchase(true);
     try {
-      const saved = asPurchase(await inventoryRequest<any>(editingPurchaseId ? `/${editingPurchaseId}` : "", {
+      const created = asPurchase(await inventoryRequest<any>(editingPurchaseId ? `/${editingPurchaseId}` : "", {
         method: editingPurchaseId ? "PUT" : "POST",
         body: JSON.stringify(payload),
       }));
+      let saved = created;
+      if (attachmentFiles.length) {
+        try {
+          saved = await uploadPurchaseAttachments(created.purchaseId, attachmentFiles);
+        } catch (uploadError) {
+          window.alert(`Purchase saved, but the attachments failed: ${uploadError instanceof Error ? uploadError.message : "upload error"}. Open the purchase and use Edit to add them again.`);
+        }
+        setAttachmentFiles([]);
+      }
       onSaveProducts([...changedProducts.values()], nextCategories);
       setPurchases((current) => editingPurchaseId
         ? current.map((item) => item.purchaseId === saved.purchaseId ? saved : item)
@@ -458,6 +482,16 @@ export default function InventoryPurchases({
     }
   };
 
+  const editingAttachments = purchases.find((purchase) => purchase.purchaseId === editingPurchaseId)?.attachments ?? [];
+
+  const addAttachmentFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    setAttachmentFiles((current) => [...current, ...picked].slice(0, 5));
+  };
+
+  const canApprove = (["admin", "it", "hr"] as string[]).includes(localStorage.getItem("userRole") || "");
+
   const approvePurchase = async (purchase: Purchase) => {
     if (purchase.status !== "Pending") return;
     try {
@@ -478,6 +512,11 @@ export default function InventoryPurchases({
     setNewVendor("");
     setInvoice(purchase.invoice);
     setPurchasedAt(purchase.purchasedAt);
+    setGst(purchase.gst || "");
+    setPan(purchase.pan || "");
+    setPaymentMode(purchase.paymentMode || "Cash");
+    setRemark(purchase.remark || "");
+    setAttachmentFiles([]);
     setLines(purchase.items.map((item) => {
       const product = products.find((entry) => entry.id === item.productId);
       const variation = product?.variations.find((entry) => entry.preset === item.variation && entry.unit === item.unit);
@@ -515,6 +554,68 @@ export default function InventoryPurchases({
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
     : purchaseLogs;
 
+  const exportSummaryTable = (): ExportTable => ({
+    headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Total", "Status"],
+    rows: filteredPurchases.map((purchase) => [
+      purchase.purchaseId,
+      purchase.invoice,
+      new Date(purchase.purchasedAt).toLocaleString(),
+      purchase.warehouseName,
+      purchase.vendor,
+      formatAmount(purchase.total),
+      purchase.status,
+    ]),
+  });
+
+  const exportAllExcel = () => exportExcel("purchases", [{
+    name: "Purchases",
+    table: {
+      headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Status", "Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
+      rows: filteredPurchases.flatMap((purchase) => purchase.items.map((item) => [
+        purchase.purchaseId,
+        purchase.invoice,
+        new Date(purchase.purchasedAt).toLocaleString(),
+        purchase.warehouseName,
+        purchase.vendor,
+        purchase.status,
+        item.productName,
+        item.category,
+        item.variation,
+        item.unit,
+        item.price,
+        item.quantity,
+        item.total,
+      ])),
+    },
+  }]);
+
+  const exportAllPdf = () => exportPdf({ filename: "purchases", title: "Purchases", table: exportSummaryTable() });
+
+  const exportPurchasePdf = (purchase: Purchase) => exportPdf({
+    filename: `purchase-${purchase.purchaseId}`,
+    title: `Purchase ${purchase.purchaseId}`,
+    meta: [
+      `Invoice: ${purchase.invoice}`,
+      `Date: ${new Date(purchase.purchasedAt).toLocaleString()}`,
+      `Warehouse: ${purchase.warehouseName}`,
+      `Vendor: ${purchase.vendor}`,
+      `Status: ${purchase.status}`,
+    ],
+    table: {
+      headers: ["Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
+      rows: purchase.items.map((item) => [
+        item.productName,
+        item.category,
+        item.variation,
+        item.unit,
+        formatAmount(item.price),
+        item.quantity,
+        formatAmount(item.total),
+      ]),
+    },
+    footer: [`Grand total: ${formatAmount(purchase.total)}`],
+  });
+
   return (
     <section>
       {view === "list" ? (
@@ -527,7 +628,17 @@ export default function InventoryPurchases({
                 Pending purchases do not add stock until they are approved.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {filteredPurchases.length > 0 && (
+                <>
+                  <Button type="button" variant="outline" onClick={exportAllExcel} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                    <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+                  </Button>
+                  <Button type="button" variant="outline" onClick={exportAllPdf} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+                    <FileText className="mr-2 h-4 w-4" /> Download PDF
+                  </Button>
+                </>
+              )}
               <Button type="button" variant="outline" onClick={() => { setSelectedPurchaseId(null); setView("logs"); }} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
                 <History className="mr-2 h-4 w-4" /> Log
               </Button>
@@ -582,7 +693,10 @@ export default function InventoryPurchases({
                         </td>
                         <td className="px-4 py-4 text-right" onClick={(event) => event.stopPropagation()}>
                           <div className="flex justify-end gap-1">
-                            {purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
+                            <Button type="button" variant="outline" size="sm" onClick={() => exportPurchasePdf(purchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white" aria-label={`Download PDF for purchase ${purchase.invoice}`}>
+                              <FileText className="h-4 w-4" />
+                            </Button>
+                            {canApprove && purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
                             <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
@@ -629,8 +743,9 @@ export default function InventoryPurchases({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => exportPurchasePdf(selectedPurchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white"><FileText className="mr-2 h-4 w-4" /> PDF</Button>
               <Button type="button" variant="outline" onClick={() => setView("logs")} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"><History className="mr-2 h-4 w-4" /> Log</Button>
-              {selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
+              {canApprove && selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
               <Button type="button" variant="outline" onClick={() => editPurchase(selectedPurchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Pencil className="mr-2 h-4 w-4" /> Edit</Button>
               <Button type="button" variant="outline" onClick={() => deletePurchase(selectedPurchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
             </div>
@@ -644,7 +759,12 @@ export default function InventoryPurchases({
                 <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
                 <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
-                <div className="col-span-2"><dt className="text-slate-400">Date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
+                <div><dt className="text-slate-400">GST</dt><dd className="mt-1 text-white">{selectedPurchase.gst || "-"}</dd></div>
+                <div><dt className="text-slate-400">PAN</dt><dd className="mt-1 text-white">{selectedPurchase.pan || "-"}</dd></div>
+                <div><dt className="text-slate-400">Payment mode</dt><dd className="mt-1 text-white">{selectedPurchase.paymentMode || "-"}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Remark</dt><dd className="mt-1 whitespace-pre-wrap text-white">{selectedPurchase.remark || "-"}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Purchase date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Recorded on</dt><dd className="mt-1 text-white">{selectedPurchase.createdAt ? new Date(selectedPurchase.createdAt).toLocaleString() : "-"}</dd></div>
               </dl>
             </div>
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
@@ -654,6 +774,19 @@ export default function InventoryPurchases({
               <p className="mt-2 text-xs text-slate-400">{selectedPurchase.status === "Pending" ? "Pending approval; stock has not changed." : "Approved; quantities are included in Live Stock."}</p>
             </div>
           </div>
+          {selectedPurchase.attachments && selectedPurchase.attachments.length > 0 && (
+            <div className="mt-5 rounded-xl border border-slate-700 bg-slate-900/50 p-5">
+              <h2 className="mb-4 font-semibold text-white">Bill documents</h2>
+              <ul className="space-y-2">
+                {selectedPurchase.attachments.map((file) => (
+                  <li key={file.url} className="text-sm">
+                    <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                    <span className="ml-2 text-xs text-slate-500">{Math.max(1, Math.round(file.size / 1024))} KB</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="mt-5 overflow-hidden rounded-xl border border-slate-700 bg-slate-900/50">
             <div className="border-b border-slate-700 px-5 py-4"><h2 className="font-semibold text-white">Items</h2></div>
             <div className="overflow-x-auto">
@@ -752,10 +885,54 @@ export default function InventoryPurchases({
                 </label>
                 <label className="space-y-2 text-sm font-medium text-slate-300">
                   Purchase date &amp; time <span className="text-red-300">*</span>
-                  <Input type="datetime-local" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} required className={inputClass} />
+                  <Input type="datetime-local" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} required className={`${inputClass} [color-scheme:dark]`} />
                   <span className="block text-xs font-normal text-slate-400">Defaults to now; change it if needed.</span>
                 </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  GST number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  <Input value={gst} onChange={(event) => setGst(event.target.value.toUpperCase())} placeholder="e.g. 22AAAAA0000A1Z5" maxLength={15} className={inputClass} />
+                </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  PAN number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  <Input value={pan} onChange={(event) => setPan(event.target.value.toUpperCase())} placeholder="e.g. ABCDE1234F" maxLength={10} className={inputClass} />
+                </label>
+                <label className="space-y-2 text-sm font-medium text-slate-300">
+                  Payment mode
+                  <select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value)} className={nativeSelectClass}>
+                    {paymentModes.map((mode) => <option key={mode} value={mode} className="bg-slate-900">{mode}</option>)}
+                  </select>
+                </label>
               </div>
+              <div className="mt-5 border-t border-slate-700 pt-5">
+                <p className="text-sm font-medium text-slate-300">Bill documents <span className="text-xs font-normal text-slate-500">(optional, PDF or image)</span></p>
+                {editingAttachments.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {editingAttachments.map((file) => (
+                      <li key={file.url} className="text-sm">
+                        <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-600 bg-slate-950/40 px-4 py-6 text-center text-sm text-slate-400 hover:border-cyan-500/60 hover:text-cyan-300">
+                  <span>Click to choose PDF or image files (up to 5, 10 MB each)</span>
+                  <input type="file" accept="application/pdf,image/*" multiple onChange={addAttachmentFiles} className="sr-only" />
+                </label>
+                {attachmentFiles.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {attachmentFiles.map((file, index) => (
+                      <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200">
+                        <span className="truncate">{file.name}</span>
+                        <Button type="button" variant="ghost" size="icon" onClick={() => setAttachmentFiles((current) => current.filter((_, position) => position !== index))} className="text-slate-400 hover:bg-slate-800 hover:text-red-300" aria-label={`Remove ${file.name}`}><X className="h-4 w-4" /></Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <label className="mt-5 block space-y-2 border-t border-slate-700 pt-5 text-sm font-medium text-slate-300">
+                Remark <span className="text-xs font-normal text-slate-500">(optional)</span>
+                <textarea value={remark} onChange={(event) => setRemark(event.target.value)} rows={3} maxLength={500} placeholder="Add a note about this purchase" className="w-full resize-y rounded-md border border-slate-600 bg-slate-950/60 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
+              </label>
             </section>
 
             <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
@@ -825,6 +1002,7 @@ export default function InventoryPurchases({
                           ) : (
                             <Input readOnly value={product?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Product category" />
                           )}
+                          <div className="space-y-1">
                           {line.newVariation || line.isNewProduct ? (
                             <Input value={line.variationName} onChange={(event) => updateLine(line.id, { variationName: event.target.value })} placeholder="Variation (e.g. 270 gms)" className={inputClass} aria-label="New variation" />
                           ) : (
@@ -850,6 +1028,7 @@ export default function InventoryPurchases({
                             </Select>
                           )}
                           {line.newVariation && !line.isNewProduct && <Button type="button" variant="ghost" onClick={() => updateLine(line.id, { newVariation: false, variationName: "" })} className="h-7 px-2 text-xs text-slate-400">Choose existing</Button>}
+                          </div>
                           <Select value={line.unit} onValueChange={(value) => updateLine(line.id, { unit: value })}>
                             <SelectTrigger aria-label="Unit" className={selectClass}><SelectValue placeholder="Unit" /></SelectTrigger>
                             <SelectContent className="border-slate-700 bg-slate-900 text-white">

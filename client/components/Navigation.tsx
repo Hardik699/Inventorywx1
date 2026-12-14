@@ -25,6 +25,8 @@ import {
   LayoutDashboard,
   Lock,
   FileText,
+  Package,
+  Users,
 } from "lucide-react";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { clearInventorySession, inventoryFetch } from "@/lib/inventory-session";
@@ -37,7 +39,6 @@ export default function AppNav() {
   const [currentUser, setCurrentUser] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
-  const [pendingPurchases, setPendingPurchases] = useState(0);
 
   // Check authentication status
   useEffect(() => {
@@ -49,26 +50,6 @@ export default function AppNav() {
     setUserRole(role || "");
     setCurrentUser(user || "");
   }, [location]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !["admin", "it", "hr"].includes(userRole)) {
-      setPendingPurchases(0);
-      return;
-    }
-    let active = true;
-    const loadPending = async () => {
-      try {
-        const response = await inventoryFetch("/api/inventory/purchases/pending-count");
-        const result = await response.json();
-        if (active && result.success) setPendingPurchases(result.data.count);
-      } catch {
-        if (active) setPendingPurchases(0);
-      }
-    };
-    loadPending();
-    const interval = window.setInterval(loadPending, 30000);
-    return () => { active = false; window.clearInterval(interval); };
-  }, [isAuthenticated, userRole, location]);
 
   const handleLogout = () => {
     void inventoryFetch("/api/auth/logout", { method: "POST" });
@@ -89,6 +70,10 @@ export default function AppNav() {
 
   const handleMainDashboard = () => {
     navigate("/deshbord");
+  };
+
+  const handleInventoryDashboard = () => {
+    navigate("/inventory");
   };
 
   return (
@@ -165,6 +150,28 @@ export default function AppNav() {
                     >
                       <Building2 className="h-4 w-4 mr-2" />
                       HR Dashboard
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleInventoryDashboard}
+                    className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-white transition-all duration-300"
+                  >
+                    <Package className="h-4 w-4 mr-2" />
+                    Inventory Dashboard
+                  </Button>
+
+                  {userRole === "admin" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate("/users")}
+                      className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-white transition-all duration-300"
+                    >
+                      <Users className="h-4 w-4 mr-2" />
+                      Users
                     </Button>
                   )}
 
@@ -265,6 +272,18 @@ export default function AppNav() {
                   <div className="mt-6 space-y-4">
                     {isAuthenticated ? (
                       <>
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
+                          onClick={() => {
+                            handleInventoryDashboard();
+                            setIsMobileMenuOpen(false);
+                          }}
+                        >
+                          <Package className="h-4 w-4 mr-2" />
+                          Inventory Dashboard
+                        </Button>
+
                         {/* Admin Mobile Options - Show both dashboards */}
                         {userRole === "admin" && (
                           <>
@@ -320,6 +339,20 @@ export default function AppNav() {
                           >
                             <Building2 className="h-4 w-4 mr-2" />
                             HR Dashboard
+                          </Button>
+                        )}
+
+                        {userRole === "admin" && (
+                          <Button
+                            variant="outline"
+                            className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
+                            onClick={() => {
+                              navigate("/users");
+                              setIsMobileMenuOpen(false);
+                            }}
+                          >
+                            <Users className="h-4 w-4 mr-2" />
+                            Users
                           </Button>
                         )}
 
@@ -396,18 +429,6 @@ export default function AppNav() {
           </div>
         </div>
       </nav>
-      {isAuthenticated && pendingPurchases > 0 && (
-        <div className="border-b border-amber-300/20 bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-amber-500/20 px-4 py-3 text-amber-100 shadow-lg">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-semibold">Purchase approval needs your review</p>
-              <p className="mt-0.5 text-sm text-amber-100/80">{pendingPurchases} purchase{pendingPurchases === 1 ? " is" : "s are"} waiting. Review and approve to add the items to Live Stock.</p>
-            </div>
-            <Button size="sm" onClick={() => navigate("/inventory?section=purchases")} className="bg-amber-300 text-slate-950 hover:bg-amber-200">Review purchases</Button>
-          </div>
-        </div>
-      )}
-
       {/* Change Password Modal */}
       <ChangePasswordModal
         isOpen={isChangePasswordOpen}

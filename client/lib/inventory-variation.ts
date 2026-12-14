@@ -54,3 +54,11 @@ export const findClosingLine = (warehouse: VariationWarehouse, row: VariationRow
   warehouse.latestClosing?.lines.find(
     (line) => line.productName === row.productName && line.variation === row.variation && line.unit === row.unit,
   ) ?? null;
+
+export const nextVariationId = (existingIds: string[]) => {
+  const highest = existingIds.reduce((max, id) => {
+    const match = id.match(/^VID-(\d+)$/);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  return `VID-${String(highest + 1).padStart(3, "0")}`;
+};

@@ -266,7 +266,7 @@ export default function InventoryClosingStockForm({
                 type="datetime-local"
                 value={recordedAt}
                 onChange={(event) => setRecordedAt(event.target.value)}
-                className={fieldClass}
+                className={`${fieldClass} [color-scheme:dark]`}
               />
             </label>
           </div>

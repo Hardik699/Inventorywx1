@@ -11,8 +11,11 @@ export function inventoryFetch(input: string, init: RequestInit = {}) {
   return fetch(input, { ...init, credentials: "same-origin", headers });
 }
 
+export const inventoryWelcomeShownKey = "inventoryWelcomeShown";
+
 export function clearInventorySession() {
   authStorageKeys.forEach((key) => localStorage.removeItem(key));
+  sessionStorage.removeItem(inventoryWelcomeShownKey);
 }
 
 export function redirectIfInventorySessionMissing(response: Response) {

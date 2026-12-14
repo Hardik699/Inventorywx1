@@ -1,9 +1,9 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { InventoryTransfer } from "../models/InventoryTransfer";
 import { InventoryCounter } from "../models/InventoryCounter";
-import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
+import { isOfficeRole, requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 import { balanceKey, computeStockBalances } from "../lib/inventory-stock";
 
 const router = Router();
@@ -31,6 +31,9 @@ const transferSchema = z.object({
 
 const roundWeight = (value: number) => Math.round(value * 1000) / 1000;
 
+const ownTransfersOnly = (req: Request) =>
+  isOfficeRole(req) ? { recordedBy: (req as InventoryAuthenticatedRequest).inventoryUsername || "" } : {};
+
 async function nextTransferId() {
   const year = new Date().getFullYear();
   const counter = await InventoryCounter.findOneAndUpdate(
@@ -41,9 +44,9 @@ async function nextTransferId() {
   return `ST-${year}-${String(counter.sequence).padStart(5, "0")}`;
 }
 
-const listTransfers: RequestHandler = async (_req, res) => {
+const listTransfers: RequestHandler = async (req, res) => {
   try {
-    const records = await InventoryTransfer.find().sort({ transferredAt: -1 }).limit(200).lean();
+    const records = await InventoryTransfer.find({ status: { $ne: "Rejected" }, ...ownTransfersOnly(req) }).sort({ transferredAt: -1 }).limit(200).lean();
     res.json({
       success: true,
       data: records.map((record) => ({
@@ -54,6 +57,7 @@ const listTransfers: RequestHandler = async (_req, res) => {
         toWarehouseId: record.toWarehouseId,
         toWarehouseName: record.toWarehouseName,
         transferredAt: record.transferredAt,
+        createdAt: record.createdAt?.toISOString(),
         recordedBy: record.recordedBy,
         status: record.status ?? "Completed",
         totalQuantity: record.totalQuantity,
@@ -142,7 +146,7 @@ const updateTransfer: RequestHandler = async (req, res) => {
   const transfer = parsed.data;
 
   try {
-    const existing = await InventoryTransfer.findById(id);
+    const existing = await InventoryTransfer.findOne({ _id: id, ...ownTransfersOnly(req) });
     if (!existing) return res.status(404).json({ success: false, error: "Transfer not found." });
     if (existing.status !== "Pending") {
       return res.status(400).json({ success: false, error: "Only pending transfers can be edited." });
@@ -174,7 +178,7 @@ const updateTransfer: RequestHandler = async (req, res) => {
 
 const completeTransfer: RequestHandler = async (req, res) => {
   const { inventoryRole } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve stock transfers." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot approve stock transfers." });
   const id = req.params.id;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
   try {
@@ -205,11 +209,28 @@ const completeTransfer: RequestHandler = async (req, res) => {
   }
 };
 
+const rejectTransfer: RequestHandler = async (req, res) => {
+  const { inventoryRole, inventoryUsername } = req as InventoryAuthenticatedRequest;
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot reject stock transfers." });
+  const id = req.params.id;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
+  try {
+    const result = await InventoryTransfer.updateOne(
+      { _id: id, status: "Pending" },
+      { status: "Rejected", rejectedBy: inventoryUsername ?? "" },
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, error: "Pending transfer not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not reject stock transfer." });
+  }
+};
+
 const deleteTransfer: RequestHandler = async (req, res) => {
   const id = req.params.id;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, error: "Invalid transfer ID." });
   try {
-    const result = await InventoryTransfer.deleteOne({ _id: id });
+    const result = await InventoryTransfer.deleteOne({ _id: id, ...ownTransfersOnly(req) });
     if (!result.deletedCount) return res.status(404).json({ success: false, error: "Transfer not found." });
     res.json({ success: true });
   } catch {
@@ -221,6 +242,7 @@ router.get("/", listTransfers);
 router.post("/", createTransfer);
 router.put("/:id", updateTransfer);
 router.patch("/:id/complete", completeTransfer);
+router.post("/:id/reject", rejectTransfer);
 router.delete("/:id", deleteTransfer);
 
 export { router as inventoryStockTransferRouter };

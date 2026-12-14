@@ -43,10 +43,10 @@ const autoVariationId = (identity: Identity) =>
 const getVariationReport: RequestHandler = async (_req, res) => {
   try {
     const [closings, liveStock, purchases, transfers, catalog] = await Promise.all([
-      InventoryClosingStock.find().sort({ recordedAt: -1 }).lean(),
+      InventoryClosingStock.find({ status: { $ne: "Rejected" } }).sort({ recordedAt: -1 }).lean(),
       computeStockBalances(),
       InventoryPurchase.find({ status: "Approved" }).lean(),
-      InventoryTransfer.find({ status: { $ne: "Pending" } }).lean(),
+      InventoryTransfer.find({ status: "Completed" }).lean(),
       InventoryCatalog.findOne({ key: "main" }).lean(),
     ]);
 

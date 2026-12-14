@@ -1,10 +1,13 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
 import { InventoryClosingStock } from "../models/InventoryClosingStock";
-import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
+import { isOfficeRole, requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 
 const router = Router();
 router.use(requireInventorySession);
+
+const ownClosingOnly = (req: Request) =>
+  isOfficeRole(req) ? { createdBy: (req as InventoryAuthenticatedRequest).inventoryUsername || "" } : {};
 
 const lineSchema = z.object({
   productId: z.string(),
@@ -26,9 +29,9 @@ const recordSchema = z.object({
 
 const updateRecordSchema = recordSchema.omit({ closingId: true });
 
-const listClosingStock: RequestHandler = async (_req, res) => {
+const listClosingStock: RequestHandler = async (req, res) => {
   try {
-    const records = await InventoryClosingStock.find().sort({ recordedAt: -1 }).limit(200).lean();
+    const records = await InventoryClosingStock.find({ status: { $ne: "Rejected" }, ...ownClosingOnly(req) }).sort({ recordedAt: -1 }).limit(200).lean();
     res.json({
       success: true,
       data: records.map((record) => ({
@@ -37,6 +40,7 @@ const listClosingStock: RequestHandler = async (_req, res) => {
         warehouseName: record.warehouseName,
         recordedBy: record.recordedBy,
         recordedAt: record.recordedAt,
+        createdAt: record.createdAt?.toISOString(),
         status: record.status ?? "Pending",
         approvedBy: record.approvedBy ?? "",
         approvedAt: record.approvedAt ?? "",
@@ -58,6 +62,7 @@ const createClosingStock: RequestHandler = async (req, res) => {
       warehouseId: record.warehouseId,
       warehouseName: record.warehouseName,
       recordedBy: record.recordedBy,
+      createdBy: (req as InventoryAuthenticatedRequest).inventoryUsername || "",
       recordedAt: record.recordedAt,
       lines: record.lines,
     });
@@ -77,7 +82,7 @@ const updateClosingStock: RequestHandler = async (req, res) => {
   try {
     const record = parsed.data;
     const result = await InventoryClosingStock.updateOne(
-      { closingId: req.params.id, status: { $ne: "Approved" } },
+      { closingId: req.params.id, status: { $ne: "Approved" }, ...ownClosingOnly(req) },
       {
         warehouseId: record.warehouseId,
         warehouseName: record.warehouseName,
@@ -95,7 +100,7 @@ const updateClosingStock: RequestHandler = async (req, res) => {
 
 const deleteClosingStock: RequestHandler = async (req, res) => {
   try {
-    const result = await InventoryClosingStock.deleteOne({ closingId: req.params.id, status: { $ne: "Approved" } });
+    const result = await InventoryClosingStock.deleteOne({ closingId: req.params.id, status: { $ne: "Approved" }, ...ownClosingOnly(req) });
     if (!result.deletedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
     res.json({ success: true });
   } catch {
@@ -105,7 +110,7 @@ const deleteClosingStock: RequestHandler = async (req, res) => {
 
 const approveClosingStock: RequestHandler = async (req, res) => {
   const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
-  if (inventoryRole !== "admin") return res.status(403).json({ success: false, error: "Only admins can approve closing stock." });
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot approve closing stock." });
   try {
     const result = await InventoryClosingStock.updateOne(
       { closingId: req.params.id, status: { $ne: "Approved" } },
@@ -118,10 +123,26 @@ const approveClosingStock: RequestHandler = async (req, res) => {
   }
 };
 
+const rejectClosingStock: RequestHandler = async (req, res) => {
+  const { inventoryUsername, inventoryRole } = req as InventoryAuthenticatedRequest;
+  if (!["admin", "it", "hr"].includes(inventoryRole || "")) return res.status(403).json({ success: false, error: "You cannot reject closing stock." });
+  try {
+    const result = await InventoryClosingStock.updateOne(
+      { closingId: req.params.id, status: "Pending" },
+      { status: "Rejected", rejectedBy: inventoryUsername ?? "" },
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, error: "Pending closing stock not found." });
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not reject closing stock." });
+  }
+};
+
 router.get("/", listClosingStock);
 router.post("/", createClosingStock);
 router.put("/:id", updateClosingStock);
 router.delete("/:id", deleteClosingStock);
 router.post("/:id/approve", approveClosingStock);
+router.post("/:id/reject", rejectClosingStock);
 
 export { router as inventoryClosingStockRouter };

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, CheckCircle2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CheckCircle2, FileSpreadsheet, FileText, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import InventoryStockTransferForm from "@/pages/InventoryStockTransferForm";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
+import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
 
 type Warehouse = { id: string; name: string; address: string };
 type StockBalance = {
@@ -35,6 +36,7 @@ type TransferRecord = {
   toWarehouseId: string;
   toWarehouseName: string;
   transferredAt: string;
+  createdAt?: string;
   recordedBy: string;
   status: "Pending" | "Completed";
   totalQuantity: number;
@@ -106,6 +108,69 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
     });
   }, [records, dateRange]);
   const transferPager = usePagination(visibleRecords);
+
+  const transferDate = (record: TransferRecord) => new Date(record.transferredAt).toLocaleString("en-IN");
+  const transferStatus = (record: TransferRecord) => (record.status === "Completed" ? "Approved" : "Pending");
+
+  const exportAllExcel = () => exportExcel("stock-transfers", [{
+    name: "Stock Transfer",
+    table: {
+      headers: ["Transfer ID", "Date", "From", "To", "Status", "Recorded by", "Product", "Category", "Variation", "Unit", "Qty", "Weight (kg)"],
+      rows: visibleRecords.flatMap((record) => record.lines.map((line) => [
+        record.challanNumber,
+        transferDate(record),
+        record.fromWarehouseName,
+        record.toWarehouseName,
+        transferStatus(record),
+        record.recordedBy || "-",
+        line.productName,
+        line.category || "-",
+        line.variation || "-",
+        line.unit || "-",
+        formatQuantity(line.totalQuantity),
+        formatQuantity(line.totalWeightKg),
+      ])),
+    },
+  }]);
+
+  const exportAllPdf = () => exportPdf({
+    filename: "stock-transfers",
+    title: "Stock Transfers",
+    table: {
+      headers: ["Transfer ID", "Date", "From", "To", "Total qty", "Status"],
+      rows: visibleRecords.map((record) => [
+        record.challanNumber,
+        transferDate(record),
+        record.fromWarehouseName,
+        record.toWarehouseName,
+        formatQuantity(record.totalQuantity),
+        transferStatus(record),
+      ]),
+    },
+  });
+
+  const exportTransferPdf = (record: TransferRecord) => exportPdf({
+    filename: `stock-transfer-${record.challanNumber}`,
+    title: `Stock Transfer ${record.challanNumber}`,
+    meta: [
+      `Date: ${transferDate(record)}`,
+      `From: ${record.fromWarehouseName}`,
+      `To: ${record.toWarehouseName}`,
+      `Status: ${transferStatus(record)}`,
+      `Recorded by: ${record.recordedBy || "-"}`,
+    ],
+    table: {
+      headers: ["Product", "Category", "Variation", "Unit", "Qty", "Weight (kg)"],
+      rows: record.lines.map((line) => [
+        line.productName,
+        line.category || "-",
+        line.variation || "-",
+        line.unit || "-",
+        formatQuantity(line.totalQuantity),
+        formatQuantity(line.totalWeightKg),
+      ]),
+    },
+  });
 
   async function handleDelete(record: TransferRecord) {
     const message =
@@ -183,6 +248,9 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => exportTransferPdf(selectedRecord)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+              <FileText className="mr-2 h-4 w-4" /> PDF
+            </Button>
             {isPending && isAdmin && (
               <Button type="button" variant="outline" onClick={() => handleComplete(selectedRecord)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white">
                 <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
@@ -214,6 +282,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
             <DetailItem label="To" value={selectedRecord.toWarehouseName} />
             <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
             <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
+            <DetailItem label="Recorded on" value={selectedRecord.createdAt ? new Date(selectedRecord.createdAt).toLocaleString("en-IN") : "—"} />
           </dl>
         </div>
 
@@ -258,10 +327,22 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
           <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Stock Transfer</h1>
           <p className="mt-1 text-sm text-slate-400">Review and record movements between your locations.</p>
         </div>
-        <Button type="button" onClick={() => setAdding(true)} className="bg-cyan-600 text-white hover:bg-cyan-500">
-          <Plus className="mr-2 h-4 w-4" />
-          Transfer Stock
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {visibleRecords.length > 0 && (
+            <>
+              <Button type="button" variant="outline" onClick={exportAllExcel} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white">
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
+              </Button>
+              <Button type="button" variant="outline" onClick={exportAllPdf} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white">
+                <FileText className="mr-2 h-4 w-4" /> Download PDF
+              </Button>
+            </>
+          )}
+          <Button type="button" onClick={() => setAdding(true)} className="bg-cyan-600 text-white hover:bg-cyan-500">
+            <Plus className="mr-2 h-4 w-4" />
+            Transfer Stock
+          </Button>
+        </div>
       </div>
 
       <div className="mb-5 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:p-6">
@@ -319,6 +400,18 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          exportTransferPdf(record);
+                        }}
+                        aria-label={`Download PDF for transfer ${record.challanNumber}`}
+                        title="Download PDF"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-600 text-cyan-300 hover:border-cyan-500/60 hover:text-cyan-200"
+                      >
+                        <FileText className="h-4 w-4" />
+                      </button>
                       {record.status === "Pending" && isAdmin && (
                         <button
                           type="button"
