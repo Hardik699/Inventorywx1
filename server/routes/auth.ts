@@ -1,6 +1,8 @@
 import { Router, RequestHandler } from "express";
 import { User } from "../models/User";
+import { InventoryUser } from "../models/InventoryUser";
 import { SalaryRecord } from "../models/SalaryRecord";
+import { verifyInventoryPassword } from "./inventory-users";
 import { requireAdmin } from "../middleware/auth";
 import { LoginLog } from "../models/LoginLog";
 import { createInventorySession, getInventorySessionToken, inventoryRoles, requireInventorySession, revokeInventorySession, type InventoryRole } from "../middleware/inventoryAuth";
@@ -80,6 +82,29 @@ const login: RequestHandler = async (req, res) => {
     const ipAddress = req.ip || req.socket.remoteAddress || "unknown";
     const userAgent = req.get("user-agent") || "unknown";
     
+    const inventoryUser = await InventoryUser.findOne({ username: String(username).trim().toLowerCase() });
+    if (inventoryUser && await verifyInventoryPassword(String(password ?? ""), inventoryUser.passwordHash)) {
+      await LoginLog.create({
+        username: inventoryUser.username,
+        userId: inventoryUser.userId,
+        ipAddress,
+        userAgent,
+        status: "success",
+      });
+      const token = await createInventorySession(inventoryUser.username, inventoryUser.role as InventoryRole, true);
+      res.cookie("inventory_session", token, {
+        httpOnly: true,
+        sameSite: "strict",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 1000 * 60 * 60 * 24 * 14,
+        path: "/",
+      });
+      return res.json({
+        success: true,
+        data: { username: inventoryUser.username, role: inventoryUser.role, token, inventoryOnly: true },
+      });
+    }
+
     const user = await User.findOne({ username });
 
     if (!user || user.password !== password) {
@@ -107,7 +132,8 @@ const login: RequestHandler = async (req, res) => {
       status: "success",
     });
 
-    const token = await createInventorySession(user.username, user.role as InventoryRole);
+    const inventoryOnly = user.role === "office";
+    const token = await createInventorySession(user.username, user.role as InventoryRole, inventoryOnly);
     res.cookie("inventory_session", token, {
       httpOnly: true,
       sameSite: "strict",
@@ -121,6 +147,7 @@ const login: RequestHandler = async (req, res) => {
         username: user.username,
         role: user.role,
         token,
+        inventoryOnly,
       },
     });
   } catch (error) {

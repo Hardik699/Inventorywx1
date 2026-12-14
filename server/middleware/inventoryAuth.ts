@@ -10,6 +10,7 @@ export type InventoryRole = (typeof inventoryRoles)[number];
 export type InventoryAuthenticatedRequest = Request & {
   inventoryUsername?: string;
   inventoryRole?: InventoryRole;
+  inventoryOnly?: boolean;
 };
 
 export const isOfficeRole = (req: Request) => (req as InventoryAuthenticatedRequest).inventoryRole === "office";
@@ -33,6 +34,7 @@ export const requireInventorySession: RequestHandler = async (req, res, next) =>
     const inventoryRequest = req as InventoryAuthenticatedRequest;
     inventoryRequest.inventoryUsername = session.username;
     inventoryRequest.inventoryRole = session.role;
+    inventoryRequest.inventoryOnly = session.inventoryOnly;
     next();
   } catch {
     res.status(500).json({ success: false, error: "Could not verify your session." });
@@ -46,12 +48,13 @@ export const requireInventoryAdmin: RequestHandler = (req, res, next) => {
   next();
 };
 
-export const createInventorySession = async (username: string, role: InventoryRole) => {
+export const createInventorySession = async (username: string, role: InventoryRole, inventoryOnly = false) => {
   const token = randomBytes(32).toString("hex");
   await InventorySession.create({
     tokenHash: hashToken(token),
     username,
     role,
+    inventoryOnly,
     expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14),
   });
   return token;

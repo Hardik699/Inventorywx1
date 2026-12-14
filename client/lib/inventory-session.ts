@@ -1,6 +1,6 @@
 export const inventoryTokenKey = "inventorySessionToken";
 
-const authStorageKeys = ["isAuthenticated", "userRole", "currentUser", inventoryTokenKey];
+const authStorageKeys = ["isAuthenticated", "userRole", "currentUser", "inventoryOnly", inventoryTokenKey];
 
 export function inventoryFetch(input: string, init: RequestInit = {}) {
   const token = localStorage.getItem(inventoryTokenKey);

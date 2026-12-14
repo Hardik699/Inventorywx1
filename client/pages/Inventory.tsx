@@ -9,6 +9,7 @@ import InventoryWelcomePopup from "@/components/inventory-welcome-popup";
 import InventorySidebarNav from "@/components/inventory-sidebar-nav";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
+import InventoryUsers from "@/pages/InventoryUsers";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
 import { Button } from "@/components/ui/button";
@@ -147,6 +148,7 @@ const officeVisibleViews = ["purchases", "stock-transfer", "closing-stock"];
 
 export default function Inventory() {
   const isOfficeUser = typeof window !== "undefined" && localStorage.getItem("userRole") === "office";
+  const isInventoryAdmin = typeof window !== "undefined" && localStorage.getItem("userRole") === "admin";
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
@@ -189,7 +191,14 @@ export default function Inventory() {
     | "stock-transfer"
     | "variation-report"
     | "notifications"
-  >(() => (typeof window !== "undefined" && (isOfficeUser || new URLSearchParams(window.location.search).get("section") === "purchases") ? "purchases" : "overview"));
+    | "users"
+  >(() => {
+    if (typeof window === "undefined") return "overview";
+    const section = new URLSearchParams(window.location.search).get("section");
+    if (isOfficeUser || section === "purchases") return "purchases";
+    if (isInventoryAdmin && section === "users") return "users";
+    return "overview";
+  });
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
@@ -749,6 +758,7 @@ export default function Inventory() {
           <InventorySidebarNav
             activeView={view}
             visibleViews={isOfficeUser ? officeVisibleViews : undefined}
+            canManageUsers={isInventoryAdmin}
             onSelect={(next) => {
               if (next === "options") setOptionError("");
               setView(next as typeof view);
@@ -763,6 +773,8 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "overview" ? (
               <InventoryOverview totalProducts={products.length} totalWarehouses={warehouses.length} totalCategories={categories.length} />
+            ) : view === "users" ? (
+              <InventoryUsers />
             ) : view === "notifications" ? (
               <InventoryNotifications onStockChanged={refreshStock} />
             ) : view === "closing-stock" ? (

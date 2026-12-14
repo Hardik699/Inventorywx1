@@ -10,6 +10,7 @@ import {
   Scale,
   Settings2,
   ShoppingCart,
+  Users,
 } from "lucide-react";
 
 type NavItem = {
@@ -30,19 +31,22 @@ const navItems: NavItem[] = [
   { view: "products", label: "Product Master", icon: Boxes },
   { view: "warehouses", label: "Warehouse Master", icon: Building2, activeViews: ["warehouses", "warehouse-form"] },
   { view: "options", label: "Manage Options", icon: Settings2 },
+  { view: "users", label: "Users", icon: Users },
 ];
 
 type Props = {
   activeView: string;
   onSelect: (view: string) => void;
   visibleViews?: string[];
+  canManageUsers?: boolean;
 };
 
-export default function InventorySidebarNav({ activeView, onSelect, visibleViews }: Props) {
-  const items = visibleViews ? navItems.filter((item) => visibleViews.includes(item.view)) : navItems;
+export default function InventorySidebarNav({ activeView, onSelect, visibleViews, canManageUsers = false }: Props) {
+  const items = navItems.filter((item) => item.view !== "users" || canManageUsers);
+  const visibleItems = visibleViews ? items.filter((item) => visibleViews.includes(item.view)) : items;
   return (
     <nav aria-label="Inventory navigation" className="flex flex-col gap-1 p-2 sm:p-3">
-      {items.map(({ view, label, icon: Icon, activeViews }) => {
+      {visibleItems.map(({ view, label, icon: Icon, activeViews }) => {
         const active = (activeViews ?? [view]).includes(activeView);
         return (
           <button

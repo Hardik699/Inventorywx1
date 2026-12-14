@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -24,6 +24,12 @@ import HelpdeskSettings from "./pages/HelpdeskSettings";
 import UserManagement from "./pages/UserManagement";
 
 export default function App() {
+  const location = useLocation();
+  const inventoryOnly = typeof window !== "undefined" && localStorage.getItem("inventoryOnly") === "true";
+  if (inventoryOnly && location.pathname !== "/login" && !location.pathname.startsWith("/inventory")) {
+    return <Navigate to="/inventory" replace />;
+  }
+
   return (
     <>
       <Routes>
