@@ -3,9 +3,10 @@ import { z } from "zod";
 import { InventoryPurchase } from "../models/InventoryPurchase";
 import { InventoryCounter } from "../models/InventoryCounter";
 import { computeStockBalances } from "../lib/inventory-stock";
-import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
+import { isOfficeRole, requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 
 const currentActor = (req: Request) => (req as InventoryAuthenticatedRequest).inventoryUsername || "Unknown user";
+const ownPurchasesOnly = (req: Request) => (isOfficeRole(req) ? { createdBy: currentActor(req) } : {});
 
 const router = Router();
 const itemSchema = z.object({
@@ -58,18 +59,18 @@ async function nextPurchaseId() {
   return `PO-${year}-${String(counter.sequence).padStart(5, "0")}`;
 }
 
-const list: RequestHandler = async (_req, res) => {
+const list: RequestHandler = async (req, res) => {
   try {
-    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] } }).sort({ createdAt: -1 }).lean();
+    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] }, ...ownPurchasesOnly(req) }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: purchases });
   } catch {
     res.status(500).json({ success: false, error: "Could not load purchases." });
   }
 };
 
-const activity: RequestHandler = async (_req, res) => {
+const activity: RequestHandler = async (req, res) => {
   try {
-    const records = await InventoryPurchase.find({}, { purchaseId: 1, invoice: 1, activity: 1 }).sort({ updatedAt: -1 }).lean();
+    const records = await InventoryPurchase.find({ ...ownPurchasesOnly(req) }, { purchaseId: 1, invoice: 1, activity: 1 }).sort({ updatedAt: -1 }).lean();
     const entries = records.flatMap((purchase) => purchase.activity.map((entry: any) => ({
       ...entry,
       purchaseId: purchase.purchaseId,
@@ -138,7 +139,7 @@ const migrate: RequestHandler = async (req, res) => {
         activity: [{ action: "created", actor: currentActor(req), summary: ["Purchase imported into approval workflow"] }],
       });
     }
-    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] } }).sort({ createdAt: -1 }).lean();
+    const purchases = await InventoryPurchase.find({ status: { $nin: ["Voided", "Rejected"] }, ...ownPurchasesOnly(req) }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: purchases });
   } catch {
     res.status(500).json({ success: false, error: "Could not migrate saved purchases." });
@@ -157,7 +158,7 @@ const update: RequestHandler = async (req, res) => {
       return res.status(409).json({ success: false, error: "This bill or invoice number is already recorded for this vendor." });
     }
     const purchase = await InventoryPurchase.findOneAndUpdate(
-      { purchaseId: req.params.purchaseId, status: { $in: ["Pending", "Approved"] } },
+      { purchaseId: req.params.purchaseId, status: { $in: ["Pending", "Approved"] }, ...ownPurchasesOnly(req) },
       { $set: parsed.data, $push: { activity: { action: "updated", actor: currentActor(req), summary: ["Purchase details updated"] } } },
       { new: true, runValidators: true },
     );
@@ -211,7 +212,7 @@ const reject: RequestHandler = async (req, res) => {
 const remove: RequestHandler = async (req, res) => {
   try {
     const purchase = await InventoryPurchase.findOneAndUpdate(
-      { purchaseId: req.params.purchaseId, status: { $ne: "Voided" } },
+      { purchaseId: req.params.purchaseId, status: { $ne: "Voided" }, ...ownPurchasesOnly(req) },
       {
         $set: { status: "Voided" },
         $push: { activity: { action: "deleted", actor: currentActor(req), summary: ["Purchase deleted from active records"] } },

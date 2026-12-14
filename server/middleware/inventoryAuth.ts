@@ -4,10 +4,15 @@ import { InventorySession } from "../models/InventorySession";
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+export const inventoryRoles = ["admin", "it", "hr", "office"] as const;
+export type InventoryRole = (typeof inventoryRoles)[number];
+
 export type InventoryAuthenticatedRequest = Request & {
   inventoryUsername?: string;
-  inventoryRole?: "admin" | "it" | "hr";
+  inventoryRole?: InventoryRole;
 };
+
+export const isOfficeRole = (req: Request) => (req as InventoryAuthenticatedRequest).inventoryRole === "office";
 
 export const getInventorySessionToken = (req: Request) => {
   const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
@@ -34,7 +39,7 @@ export const requireInventorySession: RequestHandler = async (req, res, next) =>
   }
 };
 
-export const createInventorySession = async (username: string, role: "admin" | "it" | "hr") => {
+export const createInventorySession = async (username: string, role: InventoryRole) => {
   const token = randomBytes(32).toString("hex");
   await InventorySession.create({
     tokenHash: hashToken(token),

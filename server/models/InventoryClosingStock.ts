@@ -19,6 +19,7 @@ const inventoryClosingStockSchema = new mongoose.Schema(
     warehouseId: { type: String, required: true, index: true },
     warehouseName: { type: String, required: true },
     recordedBy: { type: String, required: true },
+    createdBy: { type: String, default: "", index: true },
     recordedAt: { type: String, required: true, index: true },
     lines: { type: [closingStockLineSchema], default: [] },
     status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending", index: true },

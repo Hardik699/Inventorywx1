@@ -35,12 +35,14 @@ const navItems: NavItem[] = [
 type Props = {
   activeView: string;
   onSelect: (view: string) => void;
+  visibleViews?: string[];
 };
 
-export default function InventorySidebarNav({ activeView, onSelect }: Props) {
+export default function InventorySidebarNav({ activeView, onSelect, visibleViews }: Props) {
+  const items = visibleViews ? navItems.filter((item) => visibleViews.includes(item.view)) : navItems;
   return (
     <nav aria-label="Inventory navigation" className="flex flex-col gap-1 p-2 sm:p-3">
-      {navItems.map(({ view, label, icon: Icon, activeViews }) => {
+      {items.map(({ view, label, icon: Icon, activeViews }) => {
         const active = (activeViews ?? [view]).includes(activeView);
         return (
           <button

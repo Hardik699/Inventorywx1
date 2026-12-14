@@ -437,6 +437,8 @@ export default function InventoryPurchases({
     }
   };
 
+  const canApprove = (["admin", "it", "hr"] as string[]).includes(localStorage.getItem("userRole") || "");
+
   const approvePurchase = async (purchase: Purchase) => {
     if (purchase.status !== "Pending") return;
     try {
@@ -636,7 +638,7 @@ export default function InventoryPurchases({
                             <Button type="button" variant="outline" size="sm" onClick={() => exportPurchasePdf(purchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white" aria-label={`Download PDF for purchase ${purchase.invoice}`}>
                               <FileText className="h-4 w-4" />
                             </Button>
-                            {purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
+                            {canApprove && purchase.status === "Pending" && <Button type="button" variant="outline" size="sm" onClick={() => approvePurchase(purchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white" aria-label={`Approve purchase ${purchase.invoice}`}><Check className="h-4 w-4" /></Button>}
                             <Button type="button" variant="outline" size="sm" onClick={() => editPurchase(purchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white" aria-label={`Edit purchase ${purchase.invoice}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
@@ -685,7 +687,7 @@ export default function InventoryPurchases({
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => exportPurchasePdf(selectedPurchase)} className="border-cyan-900/70 bg-cyan-950/40 text-cyan-300 hover:bg-cyan-900/70 hover:text-white"><FileText className="mr-2 h-4 w-4" /> PDF</Button>
               <Button type="button" variant="outline" onClick={() => setView("logs")} className="border-blue-900/70 bg-blue-950/40 text-blue-300 hover:bg-blue-900/70 hover:text-white"><History className="mr-2 h-4 w-4" /> Log</Button>
-              {selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
+              {canApprove && selectedPurchase.status === "Pending" && <Button type="button" variant="outline" onClick={() => approvePurchase(selectedPurchase)} className="border-emerald-900/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/70 hover:text-white"><Check className="mr-2 h-4 w-4" /> Approve</Button>}
               <Button type="button" variant="outline" onClick={() => editPurchase(selectedPurchase)} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><Pencil className="mr-2 h-4 w-4" /> Edit</Button>
               <Button type="button" variant="outline" onClick={() => deletePurchase(selectedPurchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
             </div>

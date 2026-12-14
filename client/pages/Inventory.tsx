@@ -143,7 +143,10 @@ function newVariation(
   return { id, preset, unit, price };
 }
 
+const officeVisibleViews = ["purchases", "stock-transfer", "closing-stock"];
+
 export default function Inventory() {
+  const isOfficeUser = typeof window !== "undefined" && localStorage.getItem("userRole") === "office";
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
@@ -186,7 +189,7 @@ export default function Inventory() {
     | "stock-transfer"
     | "variation-report"
     | "notifications"
-  >(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("section") === "purchases" ? "purchases" : "overview");
+  >(() => (typeof window !== "undefined" && (isOfficeUser || new URLSearchParams(window.location.search).get("section") === "purchases") ? "purchases" : "overview"));
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
@@ -733,7 +736,7 @@ export default function Inventory() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
-      <InventoryWelcomePopup onNavigate={setView} />
+      {!isOfficeUser && <InventoryWelcomePopup onNavigate={setView} />}
       <AppNav />
       <div className="flex min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)]">
         <aside className="w-36 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm sm:w-60">
@@ -745,6 +748,7 @@ export default function Inventory() {
           </div>
           <InventorySidebarNav
             activeView={view}
+            visibleViews={isOfficeUser ? officeVisibleViews : undefined}
             onSelect={(next) => {
               if (next === "options") setOptionError("");
               setView(next as typeof view);

@@ -3,7 +3,7 @@ import { User } from "../models/User";
 import { SalaryRecord } from "../models/SalaryRecord";
 import { requireAdmin } from "../middleware/auth";
 import { LoginLog } from "../models/LoginLog";
-import { createInventorySession, getInventorySessionToken, requireInventorySession, revokeInventorySession } from "../middleware/inventoryAuth";
+import { createInventorySession, getInventorySessionToken, inventoryRoles, requireInventorySession, revokeInventorySession, type InventoryRole } from "../middleware/inventoryAuth";
 
 const router = Router();
 
@@ -107,7 +107,7 @@ const login: RequestHandler = async (req, res) => {
       status: "success",
     });
 
-    const token = await createInventorySession(user.username, user.role as "admin" | "it" | "hr");
+    const token = await createInventorySession(user.username, user.role as InventoryRole);
     res.cookie("inventory_session", token, {
       httpOnly: true,
       sameSite: "strict",
@@ -172,10 +172,10 @@ const createUser: RequestHandler = async (req, res) => {
       });
     }
 
-    if (!role || !["admin", "it", "hr"].includes(role)) {
+    if (!role || !inventoryRoles.includes(role)) {
       return res.status(400).json({
         success: false,
-        error: "Role must be one of: admin, it, hr",
+        error: "Role must be one of: admin, it, hr, office",
       });
     }
 
@@ -229,10 +229,10 @@ const createUserSetup: RequestHandler = async (req, res) => {
       });
     }
 
-    if (!role || !["admin", "it", "hr"].includes(role)) {
+    if (!role || !inventoryRoles.includes(role)) {
       return res.status(400).json({
         success: false,
-        error: "Role must be one of: admin, it, hr",
+        error: "Role must be one of: admin, it, hr, office",
       });
     }
 
