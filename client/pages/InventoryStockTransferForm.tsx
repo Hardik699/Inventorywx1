@@ -224,7 +224,7 @@ export default function InventoryStockTransferForm({ warehouses, stock, transfer
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-300">
               Transfer date & time *
-              <input type="datetime-local" value={transferredAt} onChange={(event) => setTransferredAt(event.target.value)} className={fieldClass} />
+              <input type="datetime-local" value={transferredAt} onChange={(event) => setTransferredAt(event.target.value)} className={`${fieldClass} [color-scheme:dark]`} />
             </label>
           </div>
         </div>

@@ -36,6 +36,7 @@ type TransferRecord = {
   toWarehouseId: string;
   toWarehouseName: string;
   transferredAt: string;
+  createdAt?: string;
   recordedBy: string;
   status: "Pending" | "Completed";
   totalQuantity: number;
@@ -281,6 +282,7 @@ export default function InventoryStockTransfer({ warehouses, stock, onStockChang
             <DetailItem label="To" value={selectedRecord.toWarehouseName} />
             <DetailItem label="Recorded by" value={selectedRecord.recordedBy || "—"} />
             <DetailItem label="Date & time" value={new Date(selectedRecord.transferredAt).toLocaleString("en-IN")} />
+            <DetailItem label="Recorded on" value={selectedRecord.createdAt ? new Date(selectedRecord.createdAt).toLocaleString("en-IN") : "—"} />
           </dl>
         </div>
 

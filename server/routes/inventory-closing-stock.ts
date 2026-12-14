@@ -37,6 +37,7 @@ const listClosingStock: RequestHandler = async (_req, res) => {
         warehouseName: record.warehouseName,
         recordedBy: record.recordedBy,
         recordedAt: record.recordedAt,
+        createdAt: record.createdAt?.toISOString(),
         status: record.status ?? "Pending",
         approvedBy: record.approvedBy ?? "",
         approvedAt: record.approvedAt ?? "",

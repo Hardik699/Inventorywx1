@@ -54,6 +54,7 @@ const listTransfers: RequestHandler = async (_req, res) => {
         toWarehouseId: record.toWarehouseId,
         toWarehouseName: record.toWarehouseName,
         transferredAt: record.transferredAt,
+        createdAt: record.createdAt?.toISOString(),
         recordedBy: record.recordedBy,
         status: record.status ?? "Completed",
         totalQuantity: record.totalQuantity,
