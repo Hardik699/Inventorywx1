@@ -10,6 +10,7 @@ import InventorySidebarNav from "@/components/inventory-sidebar-nav";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
 import InventoryUsers from "@/pages/InventoryUsers";
+import InventoryReports from "@/pages/InventoryReports";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
 import { Button } from "@/components/ui/button";
@@ -192,11 +193,13 @@ export default function Inventory() {
     | "variation-report"
     | "notifications"
     | "users"
+    | "reports"
   >(() => {
     if (typeof window === "undefined") return "overview";
     const section = new URLSearchParams(window.location.search).get("section");
     if (isOfficeUser || section === "purchases") return "purchases";
     if (canManageInventoryUsers && section === "users") return "users";
+    if (!isOfficeUser && section === "reports") return "reports";
     return "overview";
   });
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
@@ -775,6 +778,8 @@ export default function Inventory() {
               <InventoryOverview totalProducts={products.length} totalWarehouses={warehouses.length} totalCategories={categories.length} />
             ) : view === "users" ? (
               <InventoryUsers />
+            ) : view === "reports" ? (
+              <InventoryReports />
             ) : view === "notifications" ? (
               <InventoryNotifications onStockChanged={refreshStock} />
             ) : view === "closing-stock" ? (
