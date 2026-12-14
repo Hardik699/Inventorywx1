@@ -902,36 +902,6 @@ export default function InventoryPurchases({
                   </select>
                 </label>
               </div>
-              <div className="mt-5 border-t border-slate-700 pt-5">
-                <p className="text-sm font-medium text-slate-300">Bill documents <span className="text-xs font-normal text-slate-500">(optional, PDF or image)</span></p>
-                {editingAttachments.length > 0 && (
-                  <ul className="mt-3 space-y-2">
-                    {editingAttachments.map((file) => (
-                      <li key={file.url} className="text-sm">
-                        <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-600 bg-slate-950/40 px-4 py-6 text-center text-sm text-slate-400 hover:border-cyan-500/60 hover:text-cyan-300">
-                  <span>Click to choose PDF or image files (up to 5, 10 MB each)</span>
-                  <input type="file" accept="application/pdf,image/*" multiple onChange={addAttachmentFiles} className="sr-only" />
-                </label>
-                {attachmentFiles.length > 0 && (
-                  <ul className="mt-3 space-y-2">
-                    {attachmentFiles.map((file, index) => (
-                      <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200">
-                        <span className="truncate">{file.name}</span>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setAttachmentFiles((current) => current.filter((_, position) => position !== index))} className="text-slate-400 hover:bg-slate-800 hover:text-red-300" aria-label={`Remove ${file.name}`}><X className="h-4 w-4" /></Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <label className="mt-5 block space-y-2 border-t border-slate-700 pt-5 text-sm font-medium text-slate-300">
-                Remark <span className="text-xs font-normal text-slate-500">(optional)</span>
-                <textarea value={remark} onChange={(event) => setRemark(event.target.value)} rows={3} maxLength={500} placeholder="Add a note about this purchase" className="w-full resize-y rounded-md border border-slate-600 bg-slate-950/60 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
-              </label>
             </section>
 
             <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
@@ -1052,6 +1022,40 @@ export default function InventoryPurchases({
                 </Button>
                 <p className="text-right text-base font-semibold text-white">Grand total: {formatAmount(lines.reduce((sum, line) => sum + (Number(line.price) || 0) * (Number(line.quantity) || 0), 0))}</p>
               </div>
+            </section>
+
+            <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
+              <div className="border-b border-slate-700 pb-4">
+                <h2 className="font-semibold text-white">Bill documents</h2>
+                <p className="mt-1 text-xs text-slate-400">Optional, PDF or image.</p>
+              </div>
+              {editingAttachments.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {editingAttachments.map((file) => (
+                    <li key={file.url} className="text-sm">
+                      <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-600 bg-slate-950/40 px-4 py-6 text-center text-sm text-slate-400 hover:border-cyan-500/60 hover:text-cyan-300">
+                <span>Click to choose PDF or image files (up to 5, 10 MB each)</span>
+                <input type="file" accept="application/pdf,image/*" multiple onChange={addAttachmentFiles} className="sr-only" />
+              </label>
+              {attachmentFiles.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {attachmentFiles.map((file, index) => (
+                    <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200">
+                      <span className="truncate">{file.name}</span>
+                      <Button type="button" variant="ghost" size="icon" onClick={() => setAttachmentFiles((current) => current.filter((_, position) => position !== index))} className="text-slate-400 hover:bg-slate-800 hover:text-red-300" aria-label={`Remove ${file.name}`}><X className="h-4 w-4" /></Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="mt-5 block space-y-2 border-t border-slate-700 pt-5 text-sm font-medium text-slate-300">
+                Remark <span className="text-xs font-normal text-slate-500">(optional)</span>
+                <textarea value={remark} onChange={(event) => setRemark(event.target.value)} rows={3} maxLength={500} placeholder="Add a note about this purchase" className="w-full resize-y rounded-md border border-slate-600 bg-slate-950/60 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
+              </label>
             </section>
 
             {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
