@@ -25,6 +25,7 @@ import {
   LayoutDashboard,
   Lock,
   FileText,
+  Package,
 } from "lucide-react";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { clearInventorySession, inventoryFetch } from "@/lib/inventory-session";
@@ -68,6 +69,10 @@ export default function AppNav() {
 
   const handleMainDashboard = () => {
     navigate("/deshbord");
+  };
+
+  const handleInventoryDashboard = () => {
+    navigate("/inventory");
   };
 
   return (
@@ -146,6 +151,16 @@ export default function AppNav() {
                       HR Dashboard
                     </Button>
                   )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleInventoryDashboard}
+                    className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-white transition-all duration-300"
+                  >
+                    <Package className="h-4 w-4 mr-2" />
+                    Inventory Dashboard
+                  </Button>
 
                   {/* User Dropdown */}
                   <DropdownMenu>
@@ -244,6 +259,18 @@ export default function AppNav() {
                   <div className="mt-6 space-y-4">
                     {isAuthenticated ? (
                       <>
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
+                          onClick={() => {
+                            handleInventoryDashboard();
+                            setIsMobileMenuOpen(false);
+                          }}
+                        >
+                          <Package className="h-4 w-4 mr-2" />
+                          Inventory Dashboard
+                        </Button>
+
                         {/* Admin Mobile Options - Show both dashboards */}
                         {userRole === "admin" && (
                           <>

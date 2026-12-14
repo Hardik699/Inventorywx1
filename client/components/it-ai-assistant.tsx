@@ -1,31 +1,42 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
-const tips = [
-  "Check backup logs today to confirm the last database backup finished.",
-  "Review user accounts and remove access for anyone who has left the company.",
-  "Rotate shared passwords and make sure MFA is on for admin accounts.",
-  "Look at system health before peak hours so issues are caught early.",
-  "Keep an eye on pending approvals so inventory and purchase requests do not stall.",
-  "Confirm recent updates are installed on servers and workstations.",
-  "Double-check that role permissions match each person's current job.",
+const prompts = [
+  "What are you doing right now?",
+  "Did you add any new users today?",
+  "Have you checked the backup logs for today?",
+  "Are any inventory approvals still pending?",
+  "Did you remove access for anyone who has left?",
+  "Is MFA turned on for every admin account?",
+  "Have you checked system health today?",
+  "Are the latest updates installed on all servers and workstations?",
+  "Do role permissions still match each person's current job?",
+  "Is any inventory item below the Qty 3 limit?",
 ];
 
-const TIP_INTERVAL_MS = 12000;
+const SHOW_DURATION_MS = 15000;
+const MIN_GAP_MS = 5 * 60 * 1000;
+const MAX_GAP_MS = 10 * 60 * 1000;
+
+const randomGapMs = () => MIN_GAP_MS + Math.random() * (MAX_GAP_MS - MIN_GAP_MS);
 
 export default function ItAiAssistant() {
-  const [tipIndex, setTipIndex] = useState(0);
+  const [promptIndex, setPromptIndex] = useState(0);
   const [showTip, setShowTip] = useState(true);
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
     if (closed) return;
-    const timer = window.setInterval(() => {
-      setTipIndex((index) => (index + 1) % tips.length);
+    const timer = window.setTimeout(() => {
+      if (showTip) {
+        setShowTip(false);
+        return;
+      }
+      setPromptIndex((index) => (index + 1) % prompts.length);
       setShowTip(true);
-    }, TIP_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [closed]);
+    }, showTip ? SHOW_DURATION_MS : randomGapMs());
+    return () => window.clearTimeout(timer);
+  }, [showTip, closed]);
 
   if (closed) return null;
 
@@ -44,8 +55,8 @@ export default function ItAiAssistant() {
           >
             <X className="h-3 w-3" />
           </button>
-          <p className="pr-4 text-[11px] font-semibold uppercase tracking-wide text-cyan-300">IT Assistant tip</p>
-          <p className="mt-1 leading-relaxed">{tips[tipIndex]}</p>
+          <p className="pr-4 text-[11px] font-semibold uppercase tracking-wide text-cyan-300">IT Assistant</p>
+          <p className="mt-1 leading-relaxed">{prompts[promptIndex]}</p>
         </div>
       )}
 
