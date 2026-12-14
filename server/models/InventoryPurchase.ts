@@ -23,6 +23,7 @@ const inventoryPurchaseSchema = new mongoose.Schema(
     gst: { type: String, default: "" },
     pan: { type: String, default: "" },
     paymentMode: { type: String, default: "" },
+    remark: { type: String, default: "" },
     attachments: [{
       originalName: { type: String, required: true },
       filename: { type: String, required: true },

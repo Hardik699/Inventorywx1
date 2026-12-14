@@ -55,6 +55,7 @@ const purchaseSchema = z.object({
   gst: z.string().trim().toUpperCase().refine((value) => !value || gstPattern.test(value), "Invalid GST number").default(""),
   pan: z.string().trim().toUpperCase().refine((value) => !value || panPattern.test(value), "Invalid PAN number").default(""),
   paymentMode: z.enum([...paymentModes, ""]).default(""),
+  remark: z.string().trim().max(500).default(""),
 });
 
 const findDuplicateItem = (items: z.infer<typeof itemSchema>[]) => {

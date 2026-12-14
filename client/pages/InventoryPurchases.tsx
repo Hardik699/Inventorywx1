@@ -76,6 +76,7 @@ type Purchase = {
   gst?: string;
   pan?: string;
   paymentMode?: string;
+  remark?: string;
   attachments?: { originalName: string; url: string; size: number }[];
   status: "Pending" | "Approved";
   activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
@@ -210,6 +211,7 @@ export default function InventoryPurchases({
   const [gst, setGst] = useState("");
   const [pan, setPan] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
+  const [remark, setRemark] = useState("");
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [purchasedAt, setPurchasedAt] = useState(localDateTime);
   const [lines, setLines] = useState<PurchaseLine[]>([createLine()]);
@@ -249,6 +251,7 @@ export default function InventoryPurchases({
     setGst("");
     setPan("");
     setPaymentMode("Cash");
+    setRemark("");
     setAttachmentFiles([]);
     setPurchasedAt(localDateTime());
     setLines([createLine()]);
@@ -429,6 +432,7 @@ export default function InventoryPurchases({
       gst: gst.trim().toUpperCase(),
       pan: pan.trim().toUpperCase(),
       paymentMode,
+      remark: remark.trim(),
       items,
       total: items.reduce((sum, item) => sum + item.total, 0),
     };
@@ -511,6 +515,7 @@ export default function InventoryPurchases({
     setGst(purchase.gst || "");
     setPan(purchase.pan || "");
     setPaymentMode(purchase.paymentMode || "Cash");
+    setRemark(purchase.remark || "");
     setAttachmentFiles([]);
     setLines(purchase.items.map((item) => {
       const product = products.find((entry) => entry.id === item.productId);
@@ -757,6 +762,7 @@ export default function InventoryPurchases({
                 <div><dt className="text-slate-400">GST</dt><dd className="mt-1 text-white">{selectedPurchase.gst || "-"}</dd></div>
                 <div><dt className="text-slate-400">PAN</dt><dd className="mt-1 text-white">{selectedPurchase.pan || "-"}</dd></div>
                 <div><dt className="text-slate-400">Payment mode</dt><dd className="mt-1 text-white">{selectedPurchase.paymentMode || "-"}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Remark</dt><dd className="mt-1 whitespace-pre-wrap text-white">{selectedPurchase.remark || "-"}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Purchase date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Recorded on</dt><dd className="mt-1 text-white">{selectedPurchase.createdAt ? new Date(selectedPurchase.createdAt).toLocaleString() : "-"}</dd></div>
               </dl>
@@ -923,6 +929,10 @@ export default function InventoryPurchases({
                   </ul>
                 )}
               </div>
+              <label className="mt-5 block space-y-2 border-t border-slate-700 pt-5 text-sm font-medium text-slate-300">
+                Remark <span className="text-xs font-normal text-slate-500">(optional)</span>
+                <textarea value={remark} onChange={(event) => setRemark(event.target.value)} rows={3} maxLength={500} placeholder="Add a note about this purchase" className="w-full resize-y rounded-md border border-slate-600 bg-slate-950/60 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
+              </label>
             </section>
 
             <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
