@@ -70,6 +70,7 @@ type Purchase = {
   vendor: string;
   invoice: string;
   purchasedAt: string;
+  createdAt?: string;
   items: SavedPurchaseLine[];
   total: number;
   status: "Pending" | "Approved";
@@ -698,7 +699,8 @@ export default function InventoryPurchases({
                 <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
                 <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
-                <div className="col-span-2"><dt className="text-slate-400">Date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Purchase date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
+                <div className="col-span-2"><dt className="text-slate-400">Recorded on</dt><dd className="mt-1 text-white">{selectedPurchase.createdAt ? new Date(selectedPurchase.createdAt).toLocaleString() : "-"}</dd></div>
               </dl>
             </div>
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
@@ -806,7 +808,7 @@ export default function InventoryPurchases({
                 </label>
                 <label className="space-y-2 text-sm font-medium text-slate-300">
                   Purchase date &amp; time <span className="text-red-300">*</span>
-                  <Input type="datetime-local" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} required className={inputClass} />
+                  <Input type="datetime-local" value={purchasedAt} onChange={(event) => setPurchasedAt(event.target.value)} required className={`${inputClass} [color-scheme:dark]`} />
                   <span className="block text-xs font-normal text-slate-400">Defaults to now; change it if needed.</span>
                 </label>
               </div>
