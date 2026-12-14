@@ -5,7 +5,7 @@ import { z } from "zod";
 import { InventoryUser } from "../models/InventoryUser";
 import { User } from "../models/User";
 import { InventoryCounter } from "../models/InventoryCounter";
-import { requireInventoryAdmin, requireInventorySession } from "../middleware/inventoryAuth";
+import { requireInventoryUserManager, requireInventorySession } from "../middleware/inventoryAuth";
 
 const scrypt = promisify(scryptCallback);
 const router = Router();
@@ -82,7 +82,7 @@ const create: RequestHandler = async (req, res) => {
   }
 };
 
-router.use(requireInventorySession, requireInventoryAdmin);
+router.use(requireInventorySession, requireInventoryUserManager);
 router.get("/next-id", async (_req, res) => {
   try {
     res.json({ success: true, data: { userId: await nextInventoryUserId() } });

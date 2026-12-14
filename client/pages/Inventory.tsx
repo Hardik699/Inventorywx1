@@ -148,7 +148,7 @@ const officeVisibleViews = ["purchases", "stock-transfer", "closing-stock"];
 
 export default function Inventory() {
   const isOfficeUser = typeof window !== "undefined" && localStorage.getItem("userRole") === "office";
-  const isInventoryAdmin = typeof window !== "undefined" && localStorage.getItem("userRole") === "admin";
+  const canManageInventoryUsers = typeof window !== "undefined" && ["admin", "it"].includes(localStorage.getItem("userRole") || "");
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
@@ -196,7 +196,7 @@ export default function Inventory() {
     if (typeof window === "undefined") return "overview";
     const section = new URLSearchParams(window.location.search).get("section");
     if (isOfficeUser || section === "purchases") return "purchases";
-    if (isInventoryAdmin && section === "users") return "users";
+    if (canManageInventoryUsers && section === "users") return "users";
     return "overview";
   });
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
@@ -758,7 +758,7 @@ export default function Inventory() {
           <InventorySidebarNav
             activeView={view}
             visibleViews={isOfficeUser ? officeVisibleViews : undefined}
-            canManageUsers={isInventoryAdmin}
+            canManageUsers={canManageInventoryUsers}
             onSelect={(next) => {
               if (next === "options") setOptionError("");
               setView(next as typeof view);

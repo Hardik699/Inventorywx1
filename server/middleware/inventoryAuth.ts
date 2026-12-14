@@ -48,6 +48,13 @@ export const requireInventoryAdmin: RequestHandler = (req, res, next) => {
   next();
 };
 
+export const requireInventoryUserManager: RequestHandler = (req, res, next) => {
+  if (!["admin", "it"].includes((req as InventoryAuthenticatedRequest).inventoryRole || "")) {
+    return res.status(403).json({ success: false, error: "Only admins and IT can manage users." });
+  }
+  next();
+};
+
 export const createInventorySession = async (username: string, role: InventoryRole, inventoryOnly = false) => {
   const token = randomBytes(32).toString("hex");
   await InventorySession.create({
