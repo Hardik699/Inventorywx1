@@ -208,8 +208,7 @@ export default function InventoryPurchases({
   const [vendor, setVendor] = useState("");
   const [newVendor, setNewVendor] = useState("");
   const [invoice, setInvoice] = useState("");
-  const [gst, setGst] = useState("");
-  const [pan, setPan] = useState("");
+  const [gstPan, setGstPan] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
   const [remark, setRemark] = useState("");
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
@@ -248,8 +247,7 @@ export default function InventoryPurchases({
     setVendor("");
     setNewVendor("");
     setInvoice("");
-    setGst("");
-    setPan("");
+    setGstPan("");
     setPaymentMode("Cash");
     setRemark("");
     setAttachmentFiles([]);
@@ -332,6 +330,13 @@ export default function InventoryPurchases({
     });
     if (!complete) {
       setError("Choose or enter a product and variation, then enter a category, unit, valid price and quantity for every row.");
+      return;
+    }
+    const gstPanValue = gstPan.trim().toUpperCase();
+    const isGst = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9]Z[A-Z0-9]$/.test(gstPanValue);
+    const isPan = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(gstPanValue);
+    if (gstPanValue && !isGst && !isPan) {
+      setError("Enter a valid GST or PAN number.");
       return;
     }
     if (!vendor) {
@@ -429,8 +434,8 @@ export default function InventoryPurchases({
       vendor,
       invoice: invoice.trim(),
       purchasedAt,
-      gst: gst.trim().toUpperCase(),
-      pan: pan.trim().toUpperCase(),
+      gst: isGst ? gstPanValue : "",
+      pan: isPan ? gstPanValue : "",
       paymentMode,
       remark: remark.trim(),
       items,
@@ -512,8 +517,7 @@ export default function InventoryPurchases({
     setNewVendor("");
     setInvoice(purchase.invoice);
     setPurchasedAt(purchase.purchasedAt);
-    setGst(purchase.gst || "");
-    setPan(purchase.pan || "");
+    setGstPan(purchase.gst || purchase.pan || "");
     setPaymentMode(purchase.paymentMode || "Cash");
     setRemark(purchase.remark || "");
     setAttachmentFiles([]);
@@ -759,8 +763,7 @@ export default function InventoryPurchases({
                 <div><dt className="text-slate-400">Status</dt><dd className={`mt-1 ${selectedPurchase.status === "Approved" ? "text-emerald-300" : "text-amber-300"}`}>{selectedPurchase.status}</dd></div>
                 <div><dt className="text-slate-400">Vendor</dt><dd className="mt-1 text-white">{selectedPurchase.vendor}</dd></div>
                 <div><dt className="text-slate-400">Warehouse</dt><dd className="mt-1 text-white">{selectedPurchase.warehouseName}</dd></div>
-                <div><dt className="text-slate-400">GST</dt><dd className="mt-1 text-white">{selectedPurchase.gst || "-"}</dd></div>
-                <div><dt className="text-slate-400">PAN</dt><dd className="mt-1 text-white">{selectedPurchase.pan || "-"}</dd></div>
+                <div><dt className="text-slate-400">GST / PAN</dt><dd className="mt-1 text-white">{selectedPurchase.gst || selectedPurchase.pan || "-"}</dd></div>
                 <div><dt className="text-slate-400">Payment mode</dt><dd className="mt-1 text-white">{selectedPurchase.paymentMode || "-"}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Remark</dt><dd className="mt-1 whitespace-pre-wrap text-white">{selectedPurchase.remark || "-"}</dd></div>
                 <div className="col-span-2"><dt className="text-slate-400">Purchase date &amp; time</dt><dd className="mt-1 text-white">{new Date(selectedPurchase.purchasedAt).toLocaleString()}</dd></div>
@@ -889,12 +892,8 @@ export default function InventoryPurchases({
                   <span className="block text-xs font-normal text-slate-400">Defaults to now; change it if needed.</span>
                 </label>
                 <label className="space-y-2 text-sm font-medium text-slate-300">
-                  GST number <span className="text-xs font-normal text-slate-500">(optional)</span>
-                  <Input value={gst} onChange={(event) => setGst(event.target.value.toUpperCase())} placeholder="e.g. 22AAAAA0000A1Z5" maxLength={15} className={inputClass} />
-                </label>
-                <label className="space-y-2 text-sm font-medium text-slate-300">
-                  PAN number <span className="text-xs font-normal text-slate-500">(optional)</span>
-                  <Input value={pan} onChange={(event) => setPan(event.target.value.toUpperCase())} placeholder="e.g. ABCDE1234F" maxLength={10} className={inputClass} />
+                  GST / PAN number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  <Input value={gstPan} onChange={(event) => setGstPan(event.target.value.toUpperCase())} placeholder="Enter GST or PAN number" maxLength={15} className={inputClass} />
                 </label>
                 <label className="space-y-2 text-sm font-medium text-slate-300">
                   Payment mode
