@@ -21,10 +21,10 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { view: "overview", label: "Overview", icon: LayoutDashboard },
-  { view: "notifications", label: "Notifications", icon: Bell },
-  { view: "live-stock", label: "Live Stock", icon: Activity },
   { view: "purchases", label: "Purchases", icon: ShoppingCart },
+  { view: "live-stock", label: "Live Stock", icon: Activity },
   { view: "stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight },
+  { view: "notifications", label: "Notifications", icon: Bell },
   { view: "closing-stock", label: "Closing Stock", icon: ClipboardList },
   { view: "variation-report", label: "Variation Report", icon: Scale },
   { view: "products", label: "Product Master", icon: Boxes },
