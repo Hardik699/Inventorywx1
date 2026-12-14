@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -124,21 +124,33 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const response = await inventoryFetch("/api/inventory/purchases");
-        if (redirectIfInventorySessionMissing(response)) return;
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || "Could not load purchases.");
-        setPurchases(result.data as Purchase[]);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load purchases.");
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const loadPurchases = useCallback(async () => {
+    try {
+      const response = await inventoryFetch("/api/inventory/purchases");
+      if (redirectIfInventorySessionMissing(response)) return;
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Could not load purchases.");
+      setPurchases(result.data as Purchase[]);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load purchases.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadPurchases();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadPurchases();
+    };
+    const timer = window.setInterval(refreshWhenVisible, 30000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [loadPurchases]);
 
   const allCategories = useMemo(
     () =>
@@ -152,7 +164,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
     const categorySet = new Set(selectedCategories);
 
     const rows = purchases
-      .filter((p) => p.status !== "Voided")
+      .filter((p) => p.status === "Approved")
       .filter((p) => {
         const date = new Date(p.purchasedAt);
         return (!from || date >= from) && (!to || date <= to);
@@ -190,7 +202,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       }, {}),
     )
       .sort((a, b) => b.total - a.total)
-      .slice(0, 8);
+      .slice(0, 7);
 
     return {
       rows,
@@ -198,7 +210,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       lineCount: allItems.length,
       avg: rows.length ? total / rows.length : 0,
       vendorCount: new Set(rows.map((r) => r.purchase.vendor)).size,
-      pending: rows.filter((r) => r.purchase.status === "Pending").length,
+      pending: purchases.filter((p) => p.status === "Pending").length,
       approved: rows.filter((r) => r.purchase.status === "Approved").length,
       months: [...monthMap.values()].sort((a, b) => a.key.localeCompare(b.key)),
       topItems,
