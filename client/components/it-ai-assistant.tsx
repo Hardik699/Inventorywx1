@@ -14,9 +14,9 @@ const prompts = [
   "Is any inventory item below the Qty 3 limit?",
 ];
 
-const SHOW_DURATION_MS = 15000;
-const MIN_GAP_MS = 5 * 60 * 1000;
-const MAX_GAP_MS = 10 * 60 * 1000;
+const SHOW_DURATION_MS = 20000;
+const MIN_GAP_MS = 10 * 60 * 1000;
+const MAX_GAP_MS = 15 * 60 * 1000;
 
 const randomGapMs = () => MIN_GAP_MS + Math.random() * (MAX_GAP_MS - MIN_GAP_MS);
 
