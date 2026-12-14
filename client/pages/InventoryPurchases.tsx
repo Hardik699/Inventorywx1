@@ -259,6 +259,13 @@ export default function InventoryPurchases({
     });
   };
 
+  useEffect(() => {
+    const missing = [...new Set(purchases.map((purchase) => purchase.vendor))].filter(
+      (name) => name && !vendors.some((existing) => existing.toLowerCase() === name.toLowerCase()),
+    );
+    if (missing.length) onVendorsChange([...vendors, ...missing]);
+  }, [purchases, vendors, onVendorsChange]);
+
   const addVendor = () => {
     const value = newVendor.trim();
     if (!value) return;
