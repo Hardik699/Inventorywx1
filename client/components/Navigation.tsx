@@ -26,6 +26,7 @@ import {
   Lock,
   FileText,
   Package,
+  Users,
 } from "lucide-react";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
 import { clearInventorySession, inventoryFetch } from "@/lib/inventory-session";
@@ -161,6 +162,18 @@ export default function AppNav() {
                     <Package className="h-4 w-4 mr-2" />
                     Inventory Dashboard
                   </Button>
+
+                  {userRole === "admin" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate("/users")}
+                      className="border-slate-600 text-slate-300 hover:bg-slate-700 hover:text-white transition-all duration-300"
+                    >
+                      <Users className="h-4 w-4 mr-2" />
+                      Users
+                    </Button>
+                  )}
 
                   {/* User Dropdown */}
                   <DropdownMenu>
@@ -326,6 +339,20 @@ export default function AppNav() {
                           >
                             <Building2 className="h-4 w-4 mr-2" />
                             HR Dashboard
+                          </Button>
+                        )}
+
+                        {userRole === "admin" && (
+                          <Button
+                            variant="outline"
+                            className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
+                            onClick={() => {
+                              navigate("/users");
+                              setIsMobileMenuOpen(false);
+                            }}
+                          >
+                            <Users className="h-4 w-4 mr-2" />
+                            Users
                           </Button>
                         )}
 

@@ -21,6 +21,7 @@ import GoogleAppsScriptConfig from "./pages/GoogleAppsScriptConfig";
 import LoginLogs from "./pages/LoginLogs";
 import Helpdesk from "./pages/Helpdesk";
 import HelpdeskSettings from "./pages/HelpdeskSettings";
+import UserManagement from "./pages/UserManagement";
 
 export default function App() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/login-logs" element={<LoginLogs />} />
         <Route path="/helpdesk" element={<Helpdesk />} />
         <Route path="/helpdesk/settings" element={<HelpdeskSettings />} />
+        <Route path="/users" element={<UserManagement />} />
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
         <Route path="*" element={<NotFound />} />
       </Routes>
