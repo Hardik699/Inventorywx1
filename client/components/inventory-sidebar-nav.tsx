@@ -25,13 +25,13 @@ const navItems: NavItem[] = [
   { view: "purchases", label: "Purchases", icon: ShoppingCart },
   { view: "live-stock", label: "Live Stock", icon: Activity },
   { view: "stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight },
-  { view: "notifications", label: "Notifications", icon: Bell },
   { view: "closing-stock", label: "Closing Stock", icon: ClipboardList },
+  { view: "notifications", label: "Notifications", icon: Bell },
   { view: "variation-report", label: "Variation Report", icon: Scale },
   { view: "products", label: "Product Master", icon: Boxes },
   { view: "warehouses", label: "Warehouse Master", icon: Building2, activeViews: ["warehouses", "warehouse-form"] },
   { view: "options", label: "Manage Options", icon: Settings2 },
-  { view: "users", label: "Users", icon: Users },
+  { view: "users", label: "User Management", icon: Users },
 ];
 
 type Props = {
