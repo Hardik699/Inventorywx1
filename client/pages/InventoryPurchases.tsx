@@ -879,6 +879,7 @@ export default function InventoryPurchases({
                           ) : (
                             <Input readOnly value={product?.category || "—"} className="border-slate-700 bg-slate-900/70 text-slate-300" aria-label="Product category" />
                           )}
+                          <div className="space-y-1">
                           {line.newVariation || line.isNewProduct ? (
                             <Input value={line.variationName} onChange={(event) => updateLine(line.id, { variationName: event.target.value })} placeholder="Variation (e.g. 270 gms)" className={inputClass} aria-label="New variation" />
                           ) : (
@@ -904,6 +905,7 @@ export default function InventoryPurchases({
                             </Select>
                           )}
                           {line.newVariation && !line.isNewProduct && <Button type="button" variant="ghost" onClick={() => updateLine(line.id, { newVariation: false, variationName: "" })} className="h-7 px-2 text-xs text-slate-400">Choose existing</Button>}
+                          </div>
                           <Select value={line.unit} onValueChange={(value) => updateLine(line.id, { unit: value })}>
                             <SelectTrigger aria-label="Unit" className={selectClass}><SelectValue placeholder="Unit" /></SelectTrigger>
                             <SelectContent className="border-slate-700 bg-slate-900 text-white">
