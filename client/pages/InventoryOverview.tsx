@@ -28,6 +28,7 @@ import {
 import type { DateRange } from "react-day-picker";
 import { InventoryDateRangePicker, dateRangeKeys } from "@/components/inventory-date-range-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 
 type PurchaseItem = {
@@ -116,12 +117,15 @@ function Empty() {
   return <div className="flex h-64 items-center justify-center text-sm text-slate-500">No purchases match these filters</div>;
 }
 
+type StoreProductRow = { name: string; total: number } & Record<string, string | number>;
+
 export default function InventoryOverview({ totalProducts, totalWarehouses, totalCategories }: Props) {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedStore, setSelectedStore] = useState("all");
   const { from: fromDate, to: toDate } = dateRangeKeys(dateRange);
 
   const loadPurchases = useCallback(async () => {
@@ -176,7 +180,9 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       .filter((row) => row.items.length > 0);
 
     const total = rows.reduce((s, r) => s + r.total, 0);
-    const allItems = rows.flatMap((r) => r.items.map((i) => ({ ...i, vendor: r.purchase.vendor })));
+    const allItems = rows.flatMap((r) =>
+      r.items.map((i) => ({ ...i, vendor: r.purchase.vendor, warehouseName: r.purchase.warehouseName })),
+    );
 
     const monthMap = new Map<string, { key: string; label: string; total: number; orders: number }>();
     rows.forEach((r) => {
@@ -214,6 +220,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
       approved: rows.filter((r) => r.purchase.status === "Approved").length,
       months: [...monthMap.values()].sort((a, b) => a.key.localeCompare(b.key)),
       topItems,
+      allItems,
       byCategory: sumBy(allItems, (i) => i.category, (i) => i.total),
       byVendor: sumBy(rows, (r) => r.purchase.vendor, (r) => r.total).slice(0, 6),
       byWarehouse: sumBy(rows, (r) => r.purchase.warehouseName, (r) => r.total),
@@ -222,6 +229,24 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
         .slice(0, 6),
     };
   }, [purchases, fromDate, toDate, selectedCategories]);
+
+  const storeNames = useMemo(
+    () => [...new Set(purchases.filter((p) => p.status === "Approved").map((p) => p.warehouseName))].sort(),
+    [purchases],
+  );
+
+  const productsByStore = useMemo(() => {
+    const byProduct = new Map<string, StoreProductRow>();
+    stats.allItems
+      .filter((item) => selectedStore === "all" || item.warehouseName === selectedStore)
+      .forEach((item) => {
+        const row: StoreProductRow = byProduct.get(item.productId) ?? { name: item.productName, total: 0 };
+        row.total += item.total;
+        row[item.warehouseName] = (Number(row[item.warehouseName]) || 0) + item.total;
+        byProduct.set(item.productId, row);
+      });
+    return [...byProduct.values()].sort((a, b) => b.total - a.total);
+  }, [stats.allItems, selectedStore]);
 
   const toggleCategory = (category: string) => {
     setSelectedCategories((current) =>
@@ -379,6 +404,40 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
                 <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
                 <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
                 <Bar dataKey="total" name="Spend" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <Empty />
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card title="Products by Store" subtitle="Which store each product was purchased for">
+          <div className="mb-4 max-w-xs">
+            <Select value={selectedStore} onValueChange={setSelectedStore}>
+              <SelectTrigger aria-label="Select warehouse or store" className="border-slate-700 bg-slate-900/60 text-slate-200">
+                <SelectValue placeholder="All warehouses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All warehouses</SelectItem>
+                {storeNames.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {productsByStore.length ? (
+            <ResponsiveContainer width="100%" height={Math.max(300, productsByStore.length * 40)}>
+              <BarChart data={productsByStore} layout="vertical" margin={{ left: 10 }}>
+                <CartesianGrid stroke="#334155" strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={compact} />
+                <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={120} tickLine={false} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={hoverCursor} formatter={(v: number) => money(v)} />
+                <Legend wrapperStyle={{ fontSize: 12, color: "#cbd5e1" }} />
+                {storeNames.map((name, i) => (
+                  <Bar key={name} dataKey={name} name={name} stackId="store" fill={COLORS[i % COLORS.length]} />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           ) : (
