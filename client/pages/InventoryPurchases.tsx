@@ -884,7 +884,7 @@ export default function InventoryPurchases({
               </div>
             </section>
 
-            <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6">
+            <section className={`relative rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-lg backdrop-blur-sm sm:p-6 ${openSuggestionLineId ? "z-20" : ""}`}>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-4">
                 <div>
                   <h2 className="font-semibold text-white">Purchase items</h2>
