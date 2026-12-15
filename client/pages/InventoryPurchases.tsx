@@ -78,7 +78,7 @@ type Purchase = {
   pan?: string;
   paymentMode?: string;
   remark?: string;
-  attachments?: { originalName: string; url: string; size: number }[];
+  attachments?: { originalName: string; filename: string; url: string; size: number }[];
   status: "Pending" | "Approved";
   createdBy?: string;
   approvedBy?: string;
@@ -221,6 +221,27 @@ export default function InventoryPurchases({
   const [openSuggestionLineId, setOpenSuggestionLineId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
+
+  const openPurchaseAttachment = async (purchaseId: string, filename: string) => {
+    const preview = window.open("about:blank", "_blank");
+    if (!preview) {
+      setError("Allow pop-ups to open the bill document.");
+      return;
+    }
+
+    try {
+      const response = await inventoryFetch(`/api/inventory/purchases/${encodeURIComponent(purchaseId)}/attachments/${encodeURIComponent(filename)}`);
+      if (redirectIfInventorySessionMissing(response)) {
+        preview.close();
+        return;
+      }
+      if (!response.ok) throw new Error("Could not open bill document.");
+      preview.location.href = URL.createObjectURL(await response.blob());
+    } catch {
+      preview.close();
+      setError("Could not open the bill document.");
+    }
+  };
 
   const loadPurchases = async () => {
     setLoadingPurchases(true);
@@ -717,6 +738,7 @@ export default function InventoryPurchases({
         </>
       ) : view === "detail" && selectedPurchase ? (
         <section>
+          {error && <p role="alert" className="mb-4 rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
             <div className="flex items-center gap-3">
               <Button type="button" variant="ghost" size="icon" onClick={() => setView("list")} className="text-slate-300 hover:bg-slate-800 hover:text-white" aria-label="Back to purchases"><ArrowLeft className="h-5 w-5" /></Button>
@@ -763,7 +785,7 @@ export default function InventoryPurchases({
               <ul className="space-y-2">
                 {selectedPurchase.attachments.map((file) => (
                   <li key={file.url} className="text-sm">
-                    <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                    <button type="button" onClick={() => void openPurchaseAttachment(selectedPurchase.purchaseId, file.filename)} className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</button>
                     <span className="ml-2 text-xs text-slate-500">{Math.max(1, Math.round(file.size / 1024))} KB</span>
                   </li>
                 ))}
@@ -1013,7 +1035,7 @@ export default function InventoryPurchases({
                 <ul className="mt-3 space-y-2">
                   {editingAttachments.map((file) => (
                     <li key={file.url} className="text-sm">
-                      <a href={file.url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</a>
+                      <button type="button" onClick={() => editingPurchaseId && void openPurchaseAttachment(editingPurchaseId, file.filename)} className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</button>
                     </li>
                   ))}
                 </ul>
