@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/components/inventory-date-range-picker";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
-import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
+import { exportExcel } from "@/lib/inventory-export";
 import { exportPurchaseOrderPdf } from "@/lib/inventory-purchase-pdf";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
@@ -82,6 +82,7 @@ type Purchase = {
   status: "Pending" | "Approved";
   createdBy?: string;
   approvedBy?: string;
+  rejectedBy?: string;
   activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
 };
 
@@ -561,30 +562,28 @@ export default function InventoryPurchases({
     ? purchaseLogs.filter((log) => log.purchaseId === selectedPurchaseId)
     : purchaseLogs;
 
-  const exportSummaryTable = (): ExportTable => ({
-    headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Total", "Status"],
-    rows: filteredPurchases.map((purchase) => [
-      purchase.purchaseId,
-      purchase.invoice,
-      new Date(purchase.purchasedAt).toLocaleString(),
-      purchase.warehouseName,
-      purchase.vendor,
-      formatAmount(purchase.total),
-      purchase.status,
-    ]),
-  });
-
   const exportAllExcel = () => exportExcel("purchases", [{
     name: "Purchases",
     table: {
-      headers: ["Purchase ID", "Invoice", "Date", "Warehouse", "Vendor", "Status", "Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
+      headers: ["Purchase ID", "Invoice", "Purchase date & time", "Recorded on", "Warehouse ID", "Warehouse", "Vendor", "Status", "GST", "PAN", "Payment mode", "Remark", "Bill documents", "Created by", "Approved by", "Rejected by", "Product ID", "Product", "Category", "Variation", "Unit", "Unit price", "Quantity", "Line total", "Purchase total"],
       rows: filteredPurchases.flatMap((purchase) => purchase.items.map((item) => [
         purchase.purchaseId,
         purchase.invoice,
         new Date(purchase.purchasedAt).toLocaleString(),
+        purchase.createdAt ? new Date(purchase.createdAt).toLocaleString() : "",
+        purchase.warehouseId,
         purchase.warehouseName,
         purchase.vendor,
         purchase.status,
+        purchase.gst || "",
+        purchase.pan || "",
+        purchase.paymentMode || "",
+        purchase.remark || "",
+        purchase.attachments?.map((attachment) => attachment.originalName).join(", ") || "",
+        purchase.createdBy || "",
+        purchase.approvedBy || "",
+        purchase.rejectedBy || "",
+        item.productId,
         item.productName,
         item.category,
         item.variation,
@@ -592,11 +591,12 @@ export default function InventoryPurchases({
         item.price,
         item.quantity,
         item.total,
+        purchase.total,
       ])),
     },
   }]);
 
-  const exportAllPdf = () => exportPdf({ filename: "purchases", title: "Purchases", table: exportSummaryTable() });
+  const exportAllPdf = () => exportPurchaseOrderPdf(filteredPurchases);
 
   const exportPurchasePdf = (purchase: Purchase) => exportPurchaseOrderPdf(purchase);
 

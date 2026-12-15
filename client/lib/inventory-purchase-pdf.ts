@@ -7,13 +7,15 @@ export type PurchasePdfRecord = {
   createdAt?: string;
   warehouseName: string;
   vendor: string;
-  status: "Pending" | "Approved";
+  status: string;
   createdBy?: string;
   approvedBy?: string;
+  rejectedBy?: string;
   paymentMode?: string;
   gst?: string;
   pan?: string;
   remark?: string;
+  attachments?: { originalName: string; url: string; size: number }[];
   total: number;
   items: {
     productName: string;
@@ -29,7 +31,8 @@ export type PurchasePdfRecord = {
 const amount = (value: number) => `INR ${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString("en-IN") : "-";
 
-export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
+export function exportPurchaseOrderPdf(purchaseOrPurchases: PurchasePdfRecord | PurchasePdfRecord[]) {
+  const purchases = Array.isArray(purchaseOrPurchases) ? purchaseOrPurchases : [purchaseOrPurchases];
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -55,6 +58,9 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
     doc.setTextColor(...muted);
     doc.text(label.toUpperCase(), x, top);
   };
+
+  purchases.forEach((purchase, index) => {
+    if (index > 0) newPage();
 
   doc.setFillColor(...navy);
   doc.roundedRect(margin, y, contentWidth, 100, 12, 12, "F");
@@ -128,8 +134,14 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
     [
       ["Purchase date & time", dateTime(purchase.purchasedAt)],
       ["Recorded on", dateTime(purchase.createdAt)],
-      ["GST / PAN", purchase.gst || purchase.pan || "-"],
+      [purchase.gst ? "GST number" : purchase.pan ? "PAN number" : "GST / PAN", purchase.gst || purchase.pan || "-"],
       ["Remark", purchase.remark || "-"],
+    ],
+    [
+      ["Created by", purchase.createdBy || "-"],
+      ["Approved by", purchase.approvedBy || "-"],
+      ["Rejected by", purchase.rejectedBy || "-"],
+      ["Bill document count", String(purchase.attachments?.length || 0)],
     ],
   ];
   const detailCellWidth = contentWidth / 4;
@@ -202,6 +214,22 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
     y += rowHeight;
   });
 
+  if (purchase.attachments?.length) {
+    drawSectionHeading("Bill documents");
+    purchase.attachments.forEach((attachment) => {
+      const documentLine = `${attachment.originalName} (${Math.max(1, Math.round(attachment.size / 1024))} KB)`;
+      const documentLines = doc.splitTextToSize(documentLine, contentWidth) as string[];
+      const documentHeight = documentLines.length * 11 + 10;
+      ensureSpace(documentHeight);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(...ink);
+      doc.text(documentLines, margin, y + 10);
+      y += documentHeight;
+    });
+    y += 12;
+  }
+
   const subtotal = purchase.items.reduce((sum, item) => sum + item.total, 0);
   const totalHeight = 82;
   ensureSpace(totalHeight + 20);
@@ -242,5 +270,6 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
   doc.setTextColor(...muted);
   doc.text(`Prepared / Recorded By${purchase.createdBy ? `: ${purchase.createdBy}` : ""}`, margin + 5, y + 35);
   doc.text(`Authorized Signatory${purchase.approvedBy ? `: ${purchase.approvedBy}` : ""}`, margin + signWidth + 45, y + 35);
-  doc.save(`purchase-${purchase.purchaseId}.pdf`);
+  });
+  doc.save(purchases.length === 1 ? `purchase-${purchases[0].purchaseId}.pdf` : "purchases.pdf");
 }
