@@ -105,6 +105,16 @@ const paymentModes = ["Cash", "UPI", "Cheque", "Bank Transfer", "NEFT", "RTGS", 
 const selectClass =
   "h-10 w-full border-slate-600 bg-slate-950/60 text-white focus:ring-cyan-500/20";
 
+function uniquePurchaseAttachments(attachments: NonNullable<Purchase["attachments"]>) {
+  const seen = new Set<string>();
+  return attachments.filter((attachment) => {
+    const key = `${attachment.originalName.trim().toLowerCase()}-${attachment.size}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function readStored<T>(key: string, fallback: T): T {
   try {
     const value = localStorage.getItem(key);
@@ -512,12 +522,24 @@ export default function InventoryPurchases({
     }
   };
 
-  const editingAttachments = purchases.find((purchase) => purchase.purchaseId === editingPurchaseId)?.attachments ?? [];
+  const editingAttachments = uniquePurchaseAttachments(purchases.find((purchase) => purchase.purchaseId === editingPurchaseId)?.attachments ?? []);
 
   const addAttachmentFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(event.target.files ?? []);
     event.target.value = "";
-    setAttachmentFiles((current) => [...current, ...picked].slice(0, 5));
+    setAttachmentFiles((current) => {
+      const seen = new Set([
+        ...editingAttachments.map((file) => `${file.originalName.toLowerCase()}-${file.size}`),
+        ...current.map((file) => `${file.name.toLowerCase()}-${file.size}`),
+      ]);
+      const unique = picked.filter((file) => {
+        const key = `${file.name.toLowerCase()}-${file.size}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return [...current, ...unique].slice(0, 5);
+    });
   };
 
   const canApprove = (["admin", "it", "hr"] as string[]).includes(localStorage.getItem("userRole") || "");
@@ -783,7 +805,7 @@ export default function InventoryPurchases({
             <div className="mt-5 rounded-xl border border-slate-700 bg-slate-900/50 p-5">
               <h2 className="mb-4 font-semibold text-white">Bill documents</h2>
               <ul className="space-y-2">
-                {selectedPurchase.attachments.map((file) => (
+                {uniquePurchaseAttachments(selectedPurchase.attachments).map((file) => (
                   <li key={file.url} className="text-sm">
                     <button type="button" onClick={() => void openPurchaseAttachment(selectedPurchase.purchaseId, file.filename)} className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</button>
                     <span className="ml-2 text-xs text-slate-500">{Math.max(1, Math.round(file.size / 1024))} KB</span>
