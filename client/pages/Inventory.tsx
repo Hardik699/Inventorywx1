@@ -751,12 +751,12 @@ export default function Inventory() {
       {!isOfficeUser && <InventoryWelcomePopup onNavigate={setView} />}
       <AppNav />
       <div className="flex min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)]">
-        <aside className="w-36 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm sm:w-60">
-          <div className="flex items-center gap-3 border-b border-slate-700 px-3 py-5 sm:px-6 sm:py-6">
+        <aside className="w-14 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm lg:w-60">
+          <div className="flex items-center justify-center gap-3 border-b border-slate-700 px-2 py-5 lg:justify-start lg:px-6 lg:py-6">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-cyan-400">
               <Boxes className="h-5 w-5" />
             </div>
-            <span className="text-sm font-semibold text-white">Inventory</span>
+            <span className="hidden text-sm font-semibold text-white lg:inline">Inventory</span>
           </div>
           <InventorySidebarNav
             activeView={view}
@@ -1153,6 +1153,7 @@ export default function Inventory() {
                             type="button"
                             size="sm"
                             onClick={() => addManagedOption(section.type)}
+                            aria-label={`Add ${section.title.toLowerCase()}`}
                             className="shrink-0 bg-cyan-500 text-slate-950 hover:bg-cyan-400"
                           >
                             <Plus className="h-4 w-4" />

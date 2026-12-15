@@ -734,7 +734,7 @@ export default function InventoryPurchases({
               <Button type="button" variant="outline" onClick={() => deletePurchase(selectedPurchase.id)} className="border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/70 hover:text-white"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
             </div>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-5">
               <h2 className="mb-4 font-semibold text-white">Purchase details</h2>
               <dl className="grid grid-cols-2 gap-4 text-sm">
