@@ -231,20 +231,7 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
   doc.text(amount(purchase.total), totalsX + totalsWidth - 10, y + 72, { align: "right" });
   y += totalHeight + 20;
 
-  ensureSpace(52);
-  doc.setFillColor(239, 248, 247);
-  doc.roundedRect(margin, y, contentWidth, 44, 5, 5, "F");
-  doc.setFillColor(...teal);
-  doc.rect(margin, y, 4, 44, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(...muted);
-  doc.text("STOCK UPDATE", margin + 12, y + 17);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.text(purchase.status === "Approved" ? "Approved purchase quantities are included in Live Stock." : "Pending approval; quantities are not yet included in Live Stock.", margin + 12, y + 32);
-  y += 70;
-
+  y += 30;
   ensureSpace(62);
   const signWidth = (contentWidth - 40) / 2;
   doc.setDrawColor(148, 163, 184);
@@ -255,12 +242,5 @@ export function exportPurchaseOrderPdf(purchase: PurchasePdfRecord) {
   doc.setTextColor(...muted);
   doc.text(`Prepared / Recorded By${purchase.createdBy ? `: ${purchase.createdBy}` : ""}`, margin + 5, y + 35);
   doc.text(`Authorized Signatory${purchase.approvedBy ? `: ${purchase.approvedBy}` : ""}`, margin + signWidth + 45, y + 35);
-  y += 55;
-  doc.setDrawColor(226, 232, 240);
-  doc.line(margin, y, margin + contentWidth, y);
-  doc.setFontSize(7);
-  doc.setTextColor(...muted);
-  doc.text("This document is generated from the purchase record. Please verify details before using it as a tax invoice.", pageWidth / 2, y + 15, { align: "center" });
-
   doc.save(`purchase-${purchase.purchaseId}.pdf`);
 }
