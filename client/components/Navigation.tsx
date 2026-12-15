@@ -83,15 +83,15 @@ export default function AppNav() {
     <>
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-slate-900/90 backdrop-blur-md">
         <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-14 sm:h-16">
+          <div className="relative flex justify-between items-center h-14 sm:h-16">
             <div
-              className="flex items-center space-x-2 cursor-pointer hover:opacity-80 transition-opacity duration-300 group"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex cursor-pointer items-center hover:opacity-80 transition-opacity duration-300 group"
               onClick={() => navigate(isInventoryOnly ? "/inventory" : "/")}
             >
               <img
                 src="https://cdn.builder.io/api/v1/image/assets%2F0731d50d81cd4cb39f44d76fa33ee61c%2F934d9d022ab444bea8176c1545de90f8?format=webp&width=800&height=1200"
                 alt="Wyzentiqa Xcellencce emblem"
-                className="h-7 w-7 shrink-0 object-contain sm:h-8 sm:w-8"
+                className="h-10 w-10 shrink-0 object-contain sm:h-12 sm:w-12"
               />
             </div>
 
