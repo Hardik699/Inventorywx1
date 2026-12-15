@@ -253,6 +253,18 @@ export default function InventoryPurchases({
     }
   };
 
+  const removePurchaseAttachment = async (purchaseId: string, filename: string) => {
+    if (!window.confirm("Remove this bill document?")) return;
+
+    try {
+      const updated = asPurchase(await inventoryRequest<any>(`/${encodeURIComponent(purchaseId)}/attachments/${encodeURIComponent(filename)}`, { method: "DELETE" }));
+      setPurchases((current) => current.map((purchase) => purchase.purchaseId === purchaseId ? updated : purchase));
+      setError("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not remove the bill document.");
+    }
+  };
+
   const loadPurchases = async () => {
     setLoadingPurchases(true);
     try {
@@ -1056,8 +1068,11 @@ export default function InventoryPurchases({
               {editingAttachments.length > 0 && (
                 <ul className="mt-3 space-y-2">
                   {editingAttachments.map((file) => (
-                    <li key={file.url} className="text-sm">
-                      <button type="button" onClick={() => editingPurchaseId && void openPurchaseAttachment(editingPurchaseId, file.filename)} className="text-cyan-300 hover:text-white hover:underline">{file.originalName}</button>
+                    <li key={file.url} className="flex items-center justify-between gap-3 text-sm">
+                      <button type="button" onClick={() => editingPurchaseId && void openPurchaseAttachment(editingPurchaseId, file.filename)} className="truncate text-left text-cyan-300 hover:text-white hover:underline">{file.originalName}</button>
+                      <Button type="button" variant="ghost" size="icon" onClick={() => editingPurchaseId && void removePurchaseAttachment(editingPurchaseId, file.filename)} className="h-8 w-8 shrink-0 text-slate-400 hover:bg-red-950/50 hover:text-red-300" aria-label={`Remove ${file.originalName}`} title="Remove document">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </li>
                   ))}
                 </ul>
