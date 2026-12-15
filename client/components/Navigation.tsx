@@ -93,11 +93,6 @@ export default function AppNav() {
                 alt="Wyzentiqa Xcellencce emblem"
                 className="h-7 w-7 shrink-0 object-contain sm:h-8 sm:w-8"
               />
-              <div className="block">
-                <h1 className="text-sm sm:text-lg font-bold text-white tracking-tight">
-                  <span className="text-cyan-400">Wyzentiqa Xcellencce</span>
-                </h1>
-              </div>
             </div>
 
             {/* Desktop Navigation */}
