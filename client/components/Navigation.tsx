@@ -89,9 +89,9 @@ export default function AppNav() {
               onClick={() => navigate(isInventoryOnly ? "/inventory" : "/")}
             >
               <img
-                src="https://cdn.builder.io/api/v1/image/assets%2F0731d50d81cd4cb39f44d76fa33ee61c%2F934d9d022ab444bea8176c1545de90f8?format=webp&width=800&height=1200"
-                alt="Wyzentiqa Xcellencce emblem"
-                className="h-10 w-10 shrink-0 object-contain sm:h-12 sm:w-12"
+                src="https://cdn.builder.io/api/v1/image/assets%2F0731d50d81cd4cb39f44d76fa33ee61c%2F9b71ca22d31a46029403b7cadead4cc8?format=webp&width=800&height=1200"
+                alt="Wyzentiqa Xcellencce"
+                className="h-10 w-36 shrink-0 object-contain sm:h-12 sm:w-40"
               />
             </div>
 
