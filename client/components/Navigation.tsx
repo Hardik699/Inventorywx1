@@ -85,7 +85,7 @@ export default function AppNav() {
         <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
           <div className="relative flex justify-between items-center h-14 sm:h-16">
             <div
-              className="absolute left-16 top-1/2 -translate-x-1/2 -translate-y-1/2 flex cursor-pointer items-center hover:opacity-80 transition-opacity duration-300 group"
+              className="absolute left-[76px] top-1/2 -translate-x-1/2 -translate-y-1/2 flex cursor-pointer items-center hover:opacity-80 transition-opacity duration-300 group"
               onClick={() => navigate(isInventoryOnly ? "/inventory" : "/")}
             >
               <img
