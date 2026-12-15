@@ -6,6 +6,7 @@ import { InventoryDateRangePicker, dateRangeKeys, localDateKey } from "@/compone
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
 import { exportExcel, exportPdf, type ExportTable } from "@/lib/inventory-export";
+import { exportPurchaseOrderPdf } from "@/lib/inventory-purchase-pdf";
 import { Input } from "@/components/ui/input";
 import { TablePagination, usePagination } from "@/components/inventory-pagination";
 import {
@@ -79,6 +80,8 @@ type Purchase = {
   remark?: string;
   attachments?: { originalName: string; url: string; size: number }[];
   status: "Pending" | "Approved";
+  createdBy?: string;
+  approvedBy?: string;
   activity?: { action: PurchaseLog["action"]; actor: string; timestamp: string; summary: string[] }[];
 };
 
@@ -595,30 +598,7 @@ export default function InventoryPurchases({
 
   const exportAllPdf = () => exportPdf({ filename: "purchases", title: "Purchases", table: exportSummaryTable() });
 
-  const exportPurchasePdf = (purchase: Purchase) => exportPdf({
-    filename: `purchase-${purchase.purchaseId}`,
-    title: `Purchase ${purchase.purchaseId}`,
-    meta: [
-      `Invoice: ${purchase.invoice}`,
-      `Date: ${new Date(purchase.purchasedAt).toLocaleString()}`,
-      `Warehouse: ${purchase.warehouseName}`,
-      `Vendor: ${purchase.vendor}`,
-      `Status: ${purchase.status}`,
-    ],
-    table: {
-      headers: ["Product", "Category", "Variation", "Unit", "Price", "Qty", "Total"],
-      rows: purchase.items.map((item) => [
-        item.productName,
-        item.category,
-        item.variation,
-        item.unit,
-        formatAmount(item.price),
-        item.quantity,
-        formatAmount(item.total),
-      ]),
-    },
-    footer: [`Grand total: ${formatAmount(purchase.total)}`],
-  });
+  const exportPurchasePdf = (purchase: Purchase) => exportPurchaseOrderPdf(purchase);
 
   return (
     <section>
