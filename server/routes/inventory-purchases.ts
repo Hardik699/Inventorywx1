@@ -216,6 +216,51 @@ const uploadAttachments: RequestHandler = (req, res) => {
   });
 };
 
+const downloadAttachment: RequestHandler = async (req, res) => {
+  const { purchaseId, filename } = req.params;
+  if (path.basename(filename) !== filename) return res.status(404).end();
+
+  try {
+    const purchase = await InventoryPurchase.findOne(
+      { purchaseId, "attachments.filename": filename, ...ownPurchasesOnly(req) },
+      { attachments: { $elemMatch: { filename } } },
+    ).lean();
+    const attachment = purchase?.attachments?.[0];
+    if (!attachment) return res.status(404).end();
+
+    res.type(attachment.mimeType);
+    res.sendFile(path.resolve(attachmentDir, filename), (error) => {
+      if (error && !res.headersSent) res.status(error.statusCode || 500).end();
+    });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not open the bill document." });
+  }
+};
+
+const removeAttachment: RequestHandler = async (req, res) => {
+  const { purchaseId, filename } = req.params;
+  if (path.basename(filename) !== filename) return res.status(404).end();
+
+  try {
+    const purchase = await InventoryPurchase.findOneAndUpdate(
+      { purchaseId, status: { $in: ["Pending", "Approved"] }, "attachments.filename": filename, ...ownPurchasesOnly(req) },
+      {
+        $pull: { attachments: { filename } },
+        $push: { activity: { action: "updated", actor: currentActor(req), summary: ["Bill document removed"] } },
+      },
+      { new: true },
+    );
+    if (!purchase) return res.status(404).json({ success: false, error: "Bill document not found." });
+
+    await fs.promises.unlink(path.resolve(attachmentDir, filename)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    res.json({ success: true, data: purchase });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not remove the bill document." });
+  }
+};
+
 const update: RequestHandler = async (req, res) => {
   const parsed = purchaseSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: "Complete all purchase fields and items." });
@@ -303,6 +348,8 @@ router.get("/pending-count", pendingCount);
 router.get("/stock", stock);
 router.post("/", create);
 router.post("/migrate", migrate);
+router.get("/:purchaseId/attachments/:filename", downloadAttachment);
+router.delete("/:purchaseId/attachments/:filename", removeAttachment);
 router.put("/:purchaseId", update);
 router.post("/:purchaseId/attachments", uploadAttachments);
 router.post("/:purchaseId/approve", approve);

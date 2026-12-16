@@ -91,12 +91,12 @@ function Kpi({ icon: Icon, label, value, sub, tone }: { icon: typeof Boxes; labe
   return (
     <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-xl backdrop-blur-sm">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
+        <span className="min-w-0 text-[10px] font-medium uppercase leading-tight tracking-wide text-slate-400 sm:text-xs">{label}</span>
         <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${tone}`}>
           <Icon className="h-4 w-4" />
         </span>
       </div>
-      <p className="mt-3 text-2xl font-bold text-white">{value}</p>
+      <p className="mt-3 min-w-0 break-words text-lg font-bold text-white sm:text-2xl">{value}</p>
       {sub && <p className="mt-1 text-xs text-slate-400">{sub}</p>}
     </div>
   );
@@ -327,7 +327,7 @@ export default function InventoryOverview({ totalProducts, totalWarehouses, tota
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
         <Kpi icon={IndianRupee} label="Total Purchases" value={money(stats.total)} sub={`${stats.rows.length} purchase orders`} tone="bg-cyan-500/20 text-cyan-300" />
         <Kpi icon={ShoppingCart} label="Line Items" value={String(stats.lineCount)} sub="Products bought" tone="bg-blue-500/20 text-blue-300" />
         <Kpi icon={Boxes} label="Total Products" value={String(totalProducts)} sub={`${totalCategories} categories`} tone="bg-violet-500/20 text-violet-300" />

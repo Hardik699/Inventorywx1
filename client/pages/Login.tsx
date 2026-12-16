@@ -57,12 +57,13 @@ export default function Login() {
         localStorage.setItem("isAuthenticated", "true");
         localStorage.setItem("userRole", result.data.role);
         localStorage.setItem("currentUser", result.data.username);
+        localStorage.setItem("inventoryOnly", String(result.data.inventoryOnly));
         localStorage.setItem(inventoryTokenKey, result.data.token);
 
         // Show success dialog
         setSuccessDialog(true);
         setTimeout(() => {
-          navigate(result.data.role === "office" ? "/inventory" : "/");
+          navigate(result.data.inventoryOnly || result.data.role === "office" ? "/inventory" : "/");
         }, 1500);
       } else {
         // Determine specific error message

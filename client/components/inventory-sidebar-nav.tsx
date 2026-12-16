@@ -6,10 +6,12 @@ import {
   Building2,
   ClipboardList,
   Activity,
+  BarChart3,
   LayoutDashboard,
   Scale,
   Settings2,
   ShoppingCart,
+  Users,
 } from "lucide-react";
 
 type NavItem = {
@@ -24,25 +26,29 @@ const navItems: NavItem[] = [
   { view: "purchases", label: "Purchases", icon: ShoppingCart },
   { view: "live-stock", label: "Live Stock", icon: Activity },
   { view: "stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight },
-  { view: "notifications", label: "Notifications", icon: Bell },
   { view: "closing-stock", label: "Closing Stock", icon: ClipboardList },
+  { view: "reports", label: "Reports", icon: BarChart3 },
+  { view: "notifications", label: "Notifications", icon: Bell },
   { view: "variation-report", label: "Variation Report", icon: Scale },
   { view: "products", label: "Product Master", icon: Boxes },
   { view: "warehouses", label: "Warehouse Master", icon: Building2, activeViews: ["warehouses", "warehouse-form"] },
   { view: "options", label: "Manage Options", icon: Settings2 },
+  { view: "users", label: "User Management", icon: Users },
 ];
 
 type Props = {
   activeView: string;
   onSelect: (view: string) => void;
   visibleViews?: string[];
+  canManageUsers?: boolean;
 };
 
-export default function InventorySidebarNav({ activeView, onSelect, visibleViews }: Props) {
-  const items = visibleViews ? navItems.filter((item) => visibleViews.includes(item.view)) : navItems;
+export default function InventorySidebarNav({ activeView, onSelect, visibleViews, canManageUsers = false }: Props) {
+  const items = navItems.filter((item) => item.view !== "users" || canManageUsers);
+  const visibleItems = visibleViews ? items.filter((item) => visibleViews.includes(item.view)) : items;
   return (
-    <nav aria-label="Inventory navigation" className="flex flex-col gap-1 p-2 sm:p-3">
-      {items.map(({ view, label, icon: Icon, activeViews }) => {
+    <nav aria-label="Inventory navigation" className="flex flex-col gap-1 p-1 lg:p-3">
+      {visibleItems.map(({ view, label, icon: Icon, activeViews }) => {
         const active = (activeViews ?? [view]).includes(activeView);
         return (
           <button
@@ -50,7 +56,9 @@ export default function InventorySidebarNav({ activeView, onSelect, visibleViews
             type="button"
             onClick={() => onSelect(view)}
             aria-current={active ? "page" : undefined}
-            className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200 ${
+            aria-label={label}
+            title={label}
+            className={`group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl px-1.5 py-2.5 text-left text-sm font-medium transition-all duration-200 lg:justify-start lg:px-3 ${
               active
                 ? "bg-gradient-to-r from-cyan-500/25 to-blue-500/10 text-white shadow-[inset_0_0_0_1px_rgba(34,211,238,0.35)]"
                 : "text-slate-400 hover:translate-x-0.5 hover:bg-white/5 hover:text-cyan-200"
@@ -68,7 +76,7 @@ export default function InventorySidebarNav({ activeView, onSelect, visibleViews
             >
               <Icon className="h-4 w-4" />
             </span>
-            <span className="truncate">{label}</span>
+            <span className="hidden truncate lg:inline">{label}</span>
           </button>
         );
       })}

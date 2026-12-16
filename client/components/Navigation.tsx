@@ -37,6 +37,7 @@ export default function AppNav() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState("");
   const [currentUser, setCurrentUser] = useState("");
+  const [isInventoryOnly, setIsInventoryOnly] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
 
@@ -47,6 +48,7 @@ export default function AppNav() {
     const user = localStorage.getItem("currentUser");
 
     setIsAuthenticated(!!auth);
+    setIsInventoryOnly(localStorage.getItem("inventoryOnly") === "true");
     setUserRole(role || "");
     setCurrentUser(user || "");
   }, [location]);
@@ -57,6 +59,7 @@ export default function AppNav() {
     setIsAuthenticated(false);
     setUserRole("");
     setCurrentUser("");
+    setIsInventoryOnly(false);
     navigate("/login");
   };
 
@@ -80,31 +83,24 @@ export default function AppNav() {
     <>
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-slate-900/90 backdrop-blur-md">
         <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-14 sm:h-16">
-            {/* Logo/Brand - Wyzentiqa Xcellencce */}
+          <div className="relative flex justify-between items-center h-14 sm:h-16">
             <div
-              className="flex items-center space-x-2 cursor-pointer hover:opacity-80 transition-opacity duration-300 group"
-              onClick={() => navigate("/")}
+              className="absolute left-[76px] top-1/2 -translate-x-1/2 -translate-y-1/2 flex cursor-pointer items-center hover:opacity-80 transition-opacity duration-300 group"
+              onClick={() => navigate(isInventoryOnly ? "/inventory" : "/")}
             >
-              {/* Wyzentiqa Xcellencce Cyan Dot */}
-              <div className="relative w-5 h-5 sm:w-6 sm:h-6">
-                <div className="absolute inset-0 bg-cyan-400 rounded-full animate-pulse opacity-75 group-hover:opacity-100"></div>
-                <div className="absolute inset-1 bg-cyan-500 rounded-full"></div>
-              </div>
-              {/* Wyzentiqa Xcellencce Text */}
-              <div className="block">
-                <h1 className="text-sm sm:text-lg font-bold text-white tracking-tight">
-                  <span className="text-cyan-400">Wyzentiqa Xcellencce</span>
-                </h1>
-              </div>
+              <img
+                src="https://cdn.builder.io/api/v1/image/assets%2F0731d50d81cd4cb39f44d76fa33ee61c%2F9b71ca22d31a46029403b7cadead4cc8?format=webp&width=800&height=1200"
+                alt="Wyzentiqa Xcellencce"
+                className="h-10 w-36 shrink-0 object-contain sm:h-12 sm:w-40"
+              />
             </div>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center space-x-2 lg:space-x-4">
+            <div className="ml-auto hidden md:flex items-center space-x-2 lg:space-x-4">
               {isAuthenticated ? (
                 <>
                   {/* Admin Options - Show both dashboards */}
-                  {userRole === "admin" && (
+                  {userRole === "admin" && !isInventoryOnly && (
                     <>
                       <Button
                         variant="outline"
@@ -128,7 +124,7 @@ export default function AppNav() {
                   )}
 
                   {/* IT User Options - Show only IT Dashboard */}
-                  {userRole === "it" && (
+                  {userRole === "it" && !isInventoryOnly && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -141,7 +137,7 @@ export default function AppNav() {
                   )}
 
                   {/* HR User Options - Show only HR Dashboard */}
-                  {userRole === "hr" && (
+                  {userRole === "hr" && !isInventoryOnly && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -163,7 +159,7 @@ export default function AppNav() {
                     Inventory Dashboard
                   </Button>
 
-                  {userRole === "admin" && (
+                  {userRole === "admin" && !isInventoryOnly && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -205,7 +201,7 @@ export default function AppNav() {
                         <Settings className="h-4 w-4 mr-2" />
                         Settings
                       </DropdownMenuItem>
-                      {(userRole === "admin" || userRole === "it") && (
+                      {!isInventoryOnly && (userRole === "admin" || userRole === "it") && (
                         <DropdownMenuItem
                           key="login-logs"
                           onClick={() => navigate("/login-logs")}
@@ -215,14 +211,14 @@ export default function AppNav() {
                           Login Logs
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem
+                      {!isInventoryOnly && <DropdownMenuItem
                         key="change-password"
                         onClick={() => setIsChangePasswordOpen(true)}
                         className="focus:bg-blue-700 cursor-pointer text-blue-400 focus:text-white"
                       >
                         <Lock className="h-4 w-4 mr-2" />
                         Change Password
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                       <DropdownMenuSeparator
                         key="separator"
                         className="bg-slate-700"
@@ -285,7 +281,7 @@ export default function AppNav() {
                         </Button>
 
                         {/* Admin Mobile Options - Show both dashboards */}
-                        {userRole === "admin" && (
+                        {userRole === "admin" && !isInventoryOnly && (
                           <>
                             <Button
                               variant="outline"
@@ -313,7 +309,7 @@ export default function AppNav() {
                         )}
 
                         {/* IT User Mobile Options - Show only IT Dashboard */}
-                        {userRole === "it" && (
+                        {userRole === "it" && !isInventoryOnly && (
                           <Button
                             variant="outline"
                             className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
@@ -328,7 +324,7 @@ export default function AppNav() {
                         )}
 
                         {/* HR User Mobile Options - Show only HR Dashboard */}
-                        {userRole === "hr" && (
+                        {userRole === "hr" && !isInventoryOnly && (
                           <Button
                             variant="outline"
                             className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
@@ -342,7 +338,7 @@ export default function AppNav() {
                           </Button>
                         )}
 
-                        {userRole === "admin" && (
+                        {userRole === "admin" && !isInventoryOnly && (
                           <Button
                             variant="outline"
                             className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
@@ -372,7 +368,7 @@ export default function AppNav() {
                           Settings
                         </Button>
 
-                        {(userRole === "admin" || userRole === "it") && (
+                        {!isInventoryOnly && (userRole === "admin" || userRole === "it") && (
                           <Button
                             variant="outline"
                             className="w-full justify-start border-slate-600 text-slate-300 hover:bg-slate-700"
@@ -386,7 +382,7 @@ export default function AppNav() {
                           </Button>
                         )}
 
-                        <Button
+                        {!isInventoryOnly && <Button
                           variant="outline"
                           className="w-full justify-start border-blue-600 text-blue-400 hover:bg-blue-700 hover:text-white"
                           onClick={() => {
@@ -396,7 +392,7 @@ export default function AppNav() {
                         >
                           <Lock className="h-4 w-4 mr-2" />
                           Change Password
-                        </Button>
+                        </Button>}
 
                         <Button
                           variant="outline"

@@ -1,7 +1,7 @@
 import AppNav from "@/components/Navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Users, Building2, ArrowRight, ServerCog, ArrowLeft, Briefcase, Boxes } from "lucide-react";
+import { Users, Building2, ArrowRight, ServerCog, ArrowLeft, Briefcase, Boxes, Monitor } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 export default function Dashboard() {
@@ -147,6 +147,22 @@ export default function Dashboard() {
                 <p className="text-slate-400 text-xs sm:text-sm group-hover:text-slate-300 transition-colors duration-300">
                   Inventory management
                 </p>
+              </CardContent>
+            </Card>
+          </Link>
+          <Link to="/pc-monitor" className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
+            <Card className="h-full bg-slate-900/50 border-slate-700 backdrop-blur-sm group-hover:bg-slate-800/60 group-hover:border-emerald-500/50 transition-all duration-300">
+              <CardContent className="p-4 sm:p-6">
+                <div className="flex items-start sm:items-center justify-between gap-3 mb-3 sm:mb-4">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-500/20 rounded-xl flex items-center justify-center group-hover:bg-emerald-500/30 transition-colors duration-300 flex-shrink-0">
+                    <Monitor className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-400" />
+                  </div>
+                  <span className="inline-flex items-center rounded-md bg-emerald-500 group-hover:bg-emerald-600 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 text-xs sm:text-sm font-medium px-3 py-1 sm:py-2">
+                    Open <ArrowRight className="h-3 w-3 ml-1" />
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-semibold text-white mb-1 sm:mb-2">PC Monitor</h3>
+                <p className="text-slate-400 text-xs sm:text-sm group-hover:text-slate-300 transition-colors duration-300">Live PC status and activity reports</p>
               </CardContent>
             </Card>
           </Link>

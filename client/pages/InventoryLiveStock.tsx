@@ -134,7 +134,7 @@ export default function InventoryLiveStock({ products, warehouses, stock }: Prop
         </div>
       </div>
 
-      <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-4 md:grid-cols-3">
         <label className="space-y-2 text-sm font-medium text-slate-300">
           Warehouse
           <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>

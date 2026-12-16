@@ -9,6 +9,8 @@ import InventoryWelcomePopup from "@/components/inventory-welcome-popup";
 import InventorySidebarNav from "@/components/inventory-sidebar-nav";
 import InventoryVariationReport from "@/pages/InventoryVariationReport";
 import InventoryNotifications from "@/pages/InventoryNotifications";
+import InventoryUsers from "@/pages/InventoryUsers";
+import InventoryReports from "@/pages/InventoryReports";
 import { inventoryFetch, redirectIfInventorySessionMissing } from "@/lib/inventory-session";
 import { nextVariationId } from "@/lib/inventory-variation";
 import { Button } from "@/components/ui/button";
@@ -147,6 +149,7 @@ const officeVisibleViews = ["purchases", "stock-transfer", "closing-stock"];
 
 export default function Inventory() {
   const isOfficeUser = typeof window !== "undefined" && localStorage.getItem("userRole") === "office";
+  const canManageInventoryUsers = typeof window !== "undefined" && ["admin", "it"].includes(localStorage.getItem("userRole") || "");
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
@@ -189,7 +192,16 @@ export default function Inventory() {
     | "stock-transfer"
     | "variation-report"
     | "notifications"
-  >(() => (typeof window !== "undefined" && (isOfficeUser || new URLSearchParams(window.location.search).get("section") === "purchases") ? "purchases" : "overview"));
+    | "users"
+    | "reports"
+  >(() => {
+    if (typeof window === "undefined") return "overview";
+    const section = new URLSearchParams(window.location.search).get("section");
+    if (isOfficeUser || section === "purchases") return "purchases";
+    if (canManageInventoryUsers && section === "users") return "users";
+    if (!isOfficeUser && section === "reports") return "reports";
+    return "overview";
+  });
   const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
@@ -739,16 +751,17 @@ export default function Inventory() {
       {!isOfficeUser && <InventoryWelcomePopup onNavigate={setView} />}
       <AppNav />
       <div className="flex min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)]">
-        <aside className="w-36 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm sm:w-60">
-          <div className="flex items-center gap-3 border-b border-slate-700 px-3 py-5 sm:px-6 sm:py-6">
+        <aside className="w-14 shrink-0 border-r border-slate-700 bg-slate-900/50 backdrop-blur-sm lg:w-60">
+          <div className="flex items-center justify-center gap-3 border-b border-slate-700 px-2 py-5 lg:justify-start lg:px-6 lg:py-6">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-cyan-400">
               <Boxes className="h-5 w-5" />
             </div>
-            <span className="text-sm font-semibold text-white">Inventory</span>
+            <span className="hidden text-sm font-semibold text-white lg:inline">Inventory</span>
           </div>
           <InventorySidebarNav
             activeView={view}
             visibleViews={isOfficeUser ? officeVisibleViews : undefined}
+            canManageUsers={canManageInventoryUsers}
             onSelect={(next) => {
               if (next === "options") setOptionError("");
               setView(next as typeof view);
@@ -763,6 +776,10 @@ export default function Inventory() {
           <div className="mx-auto w-full max-w-6xl">
             {view === "overview" ? (
               <InventoryOverview totalProducts={products.length} totalWarehouses={warehouses.length} totalCategories={categories.length} />
+            ) : view === "users" ? (
+              <InventoryUsers />
+            ) : view === "reports" ? (
+              <InventoryReports />
             ) : view === "notifications" ? (
               <InventoryNotifications onStockChanged={refreshStock} />
             ) : view === "closing-stock" ? (
@@ -1136,6 +1153,7 @@ export default function Inventory() {
                             type="button"
                             size="sm"
                             onClick={() => addManagedOption(section.type)}
+                            aria-label={`Add ${section.title.toLowerCase()}`}
                             className="shrink-0 bg-cyan-500 text-slate-950 hover:bg-cyan-400"
                           >
                             <Plus className="h-4 w-4" />
