@@ -1,28 +1,30 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Routes, Route, useLocation } from "react-router-dom";
-import Index from "./pages/Index";
-import Login from "./pages/Login";
-import AdminDashboard from "./pages/AdminDashboard";
-import HRDashboard from "./pages/HRDashboard";
-import EmployeeDetailsPage from "./pages/EmployeeDetailsPage";
-import NotFound from "./pages/NotFound";
-import Salary from "./pages/Salary";
-import PayslipPage from "./pages/PayslipPage";
-import Dashboard from "./pages/Dashboard";
-import Inventory from "./pages/Inventory";
-import IT from "./pages/IT";
-import ITDashboard from "./pages/ITDashboard";
-import ITPreviewPage from "./pages/ITPreviewPage";
-import SystemInfo from "./pages/SystemInfo";
-import SystemInfoDetail from "./pages/SystemInfoDetail";
-import PCLaptopInfo from "./pages/PCLaptopInfo";
-import DemoDataView from "./pages/DemoDataView";
-import GoogleSheetsConfig from "./pages/GoogleSheetsConfig";
-import GoogleAppsScriptConfig from "./pages/GoogleAppsScriptConfig";
-import LoginLogs from "./pages/LoginLogs";
-import Helpdesk from "./pages/Helpdesk";
-import HelpdeskSettings from "./pages/HelpdeskSettings";
-import UserManagement from "./pages/UserManagement";
-import PCMonitorDashboard from "./pages/PCMonitorDashboard";
+
+const Index = lazy(() => import("./pages/Index"));
+const Login = lazy(() => import("./pages/Login"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const HRDashboard = lazy(() => import("./pages/HRDashboard"));
+const EmployeeDetailsPage = lazy(() => import("./pages/EmployeeDetailsPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Salary = lazy(() => import("./pages/Salary"));
+const PayslipPage = lazy(() => import("./pages/PayslipPage"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Inventory = lazy(() => import("./pages/Inventory"));
+const IT = lazy(() => import("./pages/IT"));
+const ITDashboard = lazy(() => import("./pages/ITDashboard"));
+const ITPreviewPage = lazy(() => import("./pages/ITPreviewPage"));
+const SystemInfo = lazy(() => import("./pages/SystemInfo"));
+const SystemInfoDetail = lazy(() => import("./pages/SystemInfoDetail"));
+const PCLaptopInfo = lazy(() => import("./pages/PCLaptopInfo"));
+const DemoDataView = lazy(() => import("./pages/DemoDataView"));
+const GoogleSheetsConfig = lazy(() => import("./pages/GoogleSheetsConfig"));
+const GoogleAppsScriptConfig = lazy(() => import("./pages/GoogleAppsScriptConfig"));
+const LoginLogs = lazy(() => import("./pages/LoginLogs"));
+const Helpdesk = lazy(() => import("./pages/Helpdesk"));
+const HelpdeskSettings = lazy(() => import("./pages/HelpdeskSettings"));
+const UserManagement = lazy(() => import("./pages/UserManagement"));
+const PCMonitorDashboard = lazy(() => import("./pages/PCMonitorDashboard"));
 
 export default function App() {
   const location = useLocation();
@@ -32,7 +34,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <Suspense fallback={<div role="status" className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">Loading page…</div>}>
       <Routes>
         <Route path="/" element={<Index />} />
         <Route path="/login" element={<Login />} />
@@ -65,6 +67,6 @@ export default function App() {
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </>
+    </Suspense>
   );
 }
