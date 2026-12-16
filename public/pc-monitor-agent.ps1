@@ -23,10 +23,13 @@ if ($Install) {
     throw 'Use HTTPS for the PC Monitor server.'
   }
   New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+  if (Get-ScheduledTask -TaskName 'PC Monitor Agent' -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName 'PC Monitor Agent' -ErrorAction SilentlyContinue
+  }
   Copy-Item -LiteralPath $PSCommandPath -Destination $agentPath -Force
   $encodedApi = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ApiBase))
   $encodedToken = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Token))
-  $arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$agentPath`" -ApiBaseEncoded $encodedApi -PcId $PcId -TokenEncoded $encodedToken"
+  $arguments = "-NoProfile -WindowStyle Hidden -NonInteractive -ExecutionPolicy Bypass -File `"$agentPath`" -ApiBaseEncoded $encodedApi -PcId $PcId -TokenEncoded $encodedToken"
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
   $trigger = New-ScheduledTaskTrigger -AtLogOn
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)

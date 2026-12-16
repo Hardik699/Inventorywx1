@@ -227,7 +227,7 @@ export default function PCMonitorDashboard() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
               <h2 className="font-semibold text-white">Connect an office PC</h2>
-              <p className="mt-1 text-sm text-slate-400">Use the HTTPS app address reachable from the office PC—not localhost. Generate and copy the command, then run it in CMD or PowerShell on that Windows PC.</p>
+              <p className="mt-1 text-sm text-slate-400">Use the HTTPS app address reachable from the office PC—not localhost. The installer may open briefly; the agent itself runs hidden and starts automatically when this Windows user signs in.</p>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-2 text-sm text-slate-300">PC<Select value={setupPcId} onValueChange={(value) => { setSetupPcId(value); setSetupCommand(""); setSetupMessage(""); }}><SelectTrigger className="w-32 border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger><SelectContent className="border-slate-700 bg-slate-900 text-white">{Array.from({ length: 24 }, (_, index) => `PC-${String(index + 1).padStart(2, "0")}`).map((pcId) => <SelectItem key={pcId} value={pcId}>{pcId}</SelectItem>)}</SelectContent></Select></label>
@@ -236,7 +236,7 @@ export default function PCMonitorDashboard() {
             </div>
           </div>
           {setupMessage && <p role="status" className="mt-3 text-sm text-slate-300">{setupMessage}</p>}
-          {setupCommand && <div className="mt-3 space-y-2"><textarea readOnly value={setupCommand} aria-label="Windows setup command" className="min-h-24 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-emerald-200" /><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-amber-200">This command contains a private PC key. Share it only with the person setting up this PC.</p><Button type="button" variant="outline" onClick={() => void copySetupCommand()} className="border-slate-600 text-slate-200"><Copy className="mr-2 h-4 w-4" />Copy command</Button></div><p className="text-sm text-slate-300">On <strong>{setupPcId}</strong>, open CMD or PowerShell, paste the copied command, and press Enter. The agent starts sending data; return here and refresh the map.</p></div>}
+          {setupCommand && <div className="mt-3 space-y-2"><textarea readOnly value={setupCommand} aria-label="Windows setup command" className="min-h-24 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-emerald-200" /><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-amber-200">This command contains a private PC key. Share it only with the person setting up this PC.</p><Button type="button" variant="outline" onClick={() => void copySetupCommand()} className="border-slate-600 text-slate-200"><Copy className="mr-2 h-4 w-4" />Copy command</Button></div><p className="text-sm text-slate-300">On <strong>{setupPcId}</strong>, open CMD or PowerShell, paste the copied command, and press Enter. After “Installed PC Monitor agent” appears, close that installer window; the agent continues hidden in the background and starts again at Windows sign-in.</p></div>}
         </section>
 
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="PC monitor views">
