@@ -104,20 +104,12 @@ const heartbeat: RequestHandler = async (req, res) => {
 const generateSetupCommand: RequestHandler = async (req, res) => {
   const parsed = z.object({
     pcId: z.string().regex(/^PC-(0[1-9]|1[0-9]|2[0-4])$/),
-    baseUrl: z.string().url(),
   }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ success: false, error: "Choose a valid PC and server address." });
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Choose a valid PC." });
 
-  let baseUrl: URL;
-  try {
-    baseUrl = new URL(parsed.data.baseUrl);
-  } catch {
-    return res.status(400).json({ success: false, error: "Invalid server address." });
-  }
   const requestOrigin = req.get("origin");
-  if (baseUrl.origin !== requestOrigin || baseUrl.username || baseUrl.password || baseUrl.pathname !== "/" || baseUrl.search || baseUrl.hash) {
-    return res.status(400).json({ success: false, error: "Server address must match this app." });
-  }
+  if (!requestOrigin) return res.status(400).json({ success: false, error: "Could not determine this app's address." });
+  const baseUrl = new URL(requestOrigin);
   if (baseUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(baseUrl.hostname)) {
     return res.status(400).json({ success: false, error: "PC Monitor setup requires HTTPS." });
   }
