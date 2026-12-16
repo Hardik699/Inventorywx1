@@ -1,7 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { PCMonitor } from "../models/PCMonitor";
+import { PCMonitorAgentKey } from "../models/PCMonitorAgentKey";
 import { PCMonitorHistory } from "../models/PCMonitorHistory";
 import { requireInventorySession, type InventoryAuthenticatedRequest } from "../middleware/inventoryAuth";
 
@@ -34,19 +35,19 @@ const requireMonitorViewer: RequestHandler = (req, res, next) => {
 };
 
 const heartbeat: RequestHandler = async (req, res) => {
-  const expected = process.env.PC_MONITOR_AGENT_TOKEN;
-  const supplied = req.get("x-token") || "";
-  if (!expected) return res.status(503).json({ success: false, error: "PC monitor agent token is not configured." });
-  const expectedBuffer = Buffer.from(expected);
-  const suppliedBuffer = Buffer.from(supplied);
-  if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
-    return res.status(401).json({ success: false, error: "Invalid agent token." });
-  }
-
   const parsed = heartbeatSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, error: "Invalid PC heartbeat data." });
 
   const body = parsed.data;
+  const supplied = req.get("x-token") || "";
+  const key = await PCMonitorAgentKey.findOne({ pcId: body.pcId }).lean();
+  const expected = key?.tokenHash || process.env.PC_MONITOR_AGENT_TOKEN;
+  if (!expected) return res.status(401).json({ success: false, error: "No agent is enrolled for this PC." });
+  const expectedBuffer = Buffer.from(key ? expected : createHash("sha256").update(expected).digest("hex"));
+  const suppliedBuffer = Buffer.from(key ? createHash("sha256").update(supplied).digest("hex") : supplied);
+  if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+    return res.status(401).json({ success: false, error: "Invalid agent token." });
+  }
   const now = new Date();
   const date = body.date || now.toISOString().slice(0, 10);
   try {
@@ -100,6 +101,45 @@ const heartbeat: RequestHandler = async (req, res) => {
   }
 };
 
+const generateSetupCommand: RequestHandler = async (req, res) => {
+  const parsed = z.object({
+    pcId: z.string().regex(/^PC-(0[1-9]|1[0-9]|2[0-4])$/),
+    baseUrl: z.string().url(),
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Choose a valid PC and server address." });
+
+  let baseUrl: URL;
+  try {
+    baseUrl = new URL(parsed.data.baseUrl);
+  } catch {
+    return res.status(400).json({ success: false, error: "Invalid server address." });
+  }
+  const requestOrigin = req.get("origin");
+  if (baseUrl.origin !== requestOrigin || baseUrl.username || baseUrl.password || baseUrl.pathname !== "/" || baseUrl.search || baseUrl.hash) {
+    return res.status(400).json({ success: false, error: "Server address must match this app." });
+  }
+  if (baseUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(baseUrl.hostname)) {
+    return res.status(400).json({ success: false, error: "PC Monitor setup requires HTTPS." });
+  }
+
+  const token = randomBytes(32).toString("hex");
+  try {
+    await PCMonitorAgentKey.findOneAndUpdate(
+      { pcId: parsed.data.pcId },
+      { $set: { pcId: parsed.data.pcId, tokenHash: createHash("sha256").update(token).digest("hex") } },
+      { upsert: true, new: true, runValidators: true },
+    );
+    const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+    const scriptUrl = new URL("/pc-monitor-agent.ps1", baseUrl).toString();
+    const bootstrap = `$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $script=Join-Path $env:TEMP 'pc-monitor-agent.ps1'; Invoke-WebRequest -UseBasicParsing -Uri ${quote(scriptUrl)} -OutFile $script; & $script -Install -ApiBase ${quote(baseUrl.origin)} -PcId ${quote(parsed.data.pcId)} -Token ${quote(token)}`;
+    const encodedBootstrap = Buffer.from(bootstrap, "utf16le").toString("base64");
+    const command = `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedBootstrap}`;
+    res.json({ success: true, data: { pcId: parsed.data.pcId, command } });
+  } catch {
+    res.status(500).json({ success: false, error: "Could not create the PC setup command." });
+  }
+};
+
 const listPcs: RequestHandler = async (_req, res) => {
   try {
     const records = await PCMonitor.find().lean();
@@ -119,7 +159,7 @@ const listPcs: RequestHandler = async (_req, res) => {
         offlineAfterMinutes: offlineAfterMs / 60_000,
         officeStart: process.env.PC_MONITOR_OFFICE_START || "09:30",
         officeEnd: process.env.PC_MONITOR_OFFICE_END || "18:30",
-        agentConfigured: Boolean(process.env.PC_MONITOR_AGENT_TOKEN),
+        agentConfigured: Boolean(process.env.PC_MONITOR_AGENT_TOKEN) || Boolean(await PCMonitorAgentKey.exists()),
       },
     });
   } catch {
@@ -166,5 +206,6 @@ router.use(requireInventorySession, requireMonitorViewer);
 router.get("/pcs", listPcs);
 router.get("/report", report);
 router.get("/history/:pcId", history);
+router.post("/setup-command", generateSetupCommand);
 
 export { router as pcMonitorRouter };

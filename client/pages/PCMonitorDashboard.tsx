@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Activity, ArrowLeft, Clock3, HardDrive, Monitor, Network, RefreshCw, Search, Server, UserRound, Users } from "lucide-react";
+import { Activity, ArrowLeft, Clock3, Copy, HardDrive, Monitor, Network, RefreshCw, Search, Server, UserRound, Users } from "lucide-react";
 import AppNav from "@/components/Navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,10 @@ export default function PCMonitorDashboard() {
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState("");
+  const [setupPcId, setSetupPcId] = useState("PC-01");
+  const [setupCommand, setSetupCommand] = useState("");
+  const [setupLoading, setSetupLoading] = useState(false);
+  const [setupMessage, setSetupMessage] = useState("");
 
   const loadMonitor = useCallback(async () => {
     try {
@@ -173,6 +178,33 @@ export default function PCMonitorDashboard() {
     setFrom(localDate(new Date(Date.now() - days * 86_400_000)));
   };
 
+  const generateSetupCommand = async () => {
+    setSetupLoading(true);
+    setSetupMessage("");
+    setSetupCommand("");
+    try {
+      const response = await inventoryFetch("/api/pc-monitor/setup-command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pcId: setupPcId, baseUrl: window.location.origin }),
+      });
+      if (redirectIfInventorySessionMissing(response)) throw new Error("Your session has expired.");
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Could not create the setup command.");
+      setSetupCommand(result.data.command as string);
+      setSetupMessage(`New key created for ${setupPcId}. Generating another command for this PC will invalidate this one.`);
+    } catch (requestError) {
+      setSetupMessage(requestError instanceof Error ? requestError.message : "Could not create the setup command.");
+    } finally {
+      setSetupLoading(false);
+    }
+  };
+
+  const copySetupCommand = async () => {
+    await navigator.clipboard.writeText(setupCommand);
+    setSetupMessage("Command copied. Run it in PowerShell on the selected PC.");
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-deep-900 via-blue-deep-800 to-slate-900">
       <AppNav />
@@ -189,13 +221,28 @@ export default function PCMonitorDashboard() {
           <Button type="button" variant="outline" onClick={() => void loadMonitor()} className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white"><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
         </header>
 
+        <section className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 shadow-xl sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <h2 className="font-semibold text-white">Connect an office PC</h2>
+              <p className="mt-1 text-sm text-slate-400">Generate a one-PC Windows setup command. It installs a user-level scheduled agent that sends status every 5 minutes.</p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="space-y-2 text-sm text-slate-300">PC<Select value={setupPcId} onValueChange={(value) => { setSetupPcId(value); setSetupCommand(""); setSetupMessage(""); }}><SelectTrigger className="w-32 border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger><SelectContent className="border-slate-700 bg-slate-900 text-white">{Array.from({ length: 24 }, (_, index) => `PC-${String(index + 1).padStart(2, "0")}`).map((pcId) => <SelectItem key={pcId} value={pcId}>{pcId}</SelectItem>)}</SelectContent></Select></label>
+              <Button type="button" onClick={() => void generateSetupCommand()} disabled={setupLoading} className="bg-emerald-500 text-slate-950 hover:bg-emerald-400">{setupLoading ? "Generating…" : "Generate command"}</Button>
+            </div>
+          </div>
+          {setupMessage && <p role="status" className="mt-3 text-sm text-slate-300">{setupMessage}</p>}
+          {setupCommand && <div className="mt-3 space-y-2"><textarea readOnly value={setupCommand} aria-label="Windows setup command" className="min-h-24 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-emerald-200" /><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-amber-200">This command contains a private PC key. Share it only with the person setting up this PC.</p><Button type="button" variant="outline" onClick={() => void copySetupCommand()} className="border-slate-600 text-slate-200"><Copy className="mr-2 h-4 w-4" />Copy command</Button></div></div>}
+        </section>
+
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="PC monitor views">
           <Button role="tab" aria-selected={view === "map"} onClick={() => setView("map")} className={view === "map" ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400" : "border border-slate-700 bg-slate-900/60 text-slate-300 hover:bg-slate-800"}><Monitor className="mr-2 h-4 w-4" />Office Map</Button>
           <Button role="tab" aria-selected={view === "report"} onClick={() => setView("report")} className={view === "report" ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400" : "border border-slate-700 bg-slate-900/60 text-slate-300 hover:bg-slate-800"}><Activity className="mr-2 h-4 w-4" />Activity Report</Button>
         </div>
 
         {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{error}</p>}
-        {monitor && !monitor.agentConfigured && <p role="status" className="rounded-lg border border-amber-700/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">Live PC data is waiting for the server environment variable <code>PC_MONITOR_AGENT_TOKEN</code>. No agent credentials are embedded in the app.</p>}
+        {monitor && !monitor.agentConfigured && <p role="status" className="rounded-lg border border-amber-700/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">No PCs are enrolled yet. Choose a PC above and generate its setup command to start sending live data.</p>}
 
         {view === "map" ? (
           <>
