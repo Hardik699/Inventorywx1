@@ -23,20 +23,23 @@ if ($Install) {
     throw 'Use HTTPS for the PC Monitor server.'
   }
   New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
-  if (Get-ScheduledTask -TaskName 'PC Monitor Agent' -ErrorAction SilentlyContinue) {
-    Stop-ScheduledTask -TaskName 'PC Monitor Agent' -ErrorAction SilentlyContinue
-  }
+  Stop-ScheduledTask -TaskName 'PC Monitor Agent' -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName 'PC Monitor Agent' -Confirm:$false -ErrorAction SilentlyContinue
   Copy-Item -LiteralPath $PSCommandPath -Destination $agentPath -Force
   $encodedApi = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ApiBase))
   $encodedToken = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Token))
   $arguments = "-NoProfile -WindowStyle Hidden -NonInteractive -ExecutionPolicy Bypass -File `"$agentPath`" -ApiBaseEncoded $encodedApi -PcId $PcId -TokenEncoded $encodedToken"
-  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
-  $trigger = New-ScheduledTaskTrigger -AtLogOn
-  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-  $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-  Register-ScheduledTask -TaskName 'PC Monitor Agent' -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Sends PC status summaries to the configured PC Monitor server.' -Force | Out-Null
-  Start-ScheduledTask -TaskName 'PC Monitor Agent'
-  Write-Output "Installed PC Monitor agent for $PcId."
+  $startupFolder = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+  New-Item -ItemType Directory -Path $startupFolder -Force | Out-Null
+  $shortcutPath = Join-Path $startupFolder 'PC Monitor Agent.lnk'
+  $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
+  $shortcut.TargetPath = Join-Path $PSHOME 'powershell.exe'
+  $shortcut.Arguments = $arguments
+  $shortcut.WorkingDirectory = $stateDir
+  $shortcut.WindowStyle = 7
+  $shortcut.Save()
+  Start-Process -FilePath $shortcut.TargetPath -ArgumentList $arguments -WindowStyle Hidden
+  Write-Output "Installed PC Monitor agent for $PcId. It will start hidden when this Windows user signs in."
   exit 0
 }
 

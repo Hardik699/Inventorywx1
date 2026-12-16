@@ -227,7 +227,7 @@ export default function PCMonitorDashboard() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
               <h2 className="font-semibold text-white">Connect an office PC</h2>
-              <p className="mt-1 text-sm text-slate-400">Use the HTTPS app address reachable from the office PC—not localhost. The installer may open briefly; the agent itself runs hidden and starts automatically when this Windows user signs in.</p>
+              <p className="mt-1 text-sm text-slate-400">Use the HTTPS app address reachable from the office PC—not localhost. No Administrator access is needed; the agent runs hidden and starts when this Windows user signs in.</p>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-2 text-sm text-slate-300">PC<Select value={setupPcId} onValueChange={(value) => { setSetupPcId(value); setSetupCommand(""); setSetupMessage(""); }}><SelectTrigger className="w-32 border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger><SelectContent className="border-slate-700 bg-slate-900 text-white">{Array.from({ length: 24 }, (_, index) => `PC-${String(index + 1).padStart(2, "0")}`).map((pcId) => <SelectItem key={pcId} value={pcId}>{pcId}</SelectItem>)}</SelectContent></Select></label>
