@@ -22,6 +22,7 @@ import LoginLogs from "./pages/LoginLogs";
 import Helpdesk from "./pages/Helpdesk";
 import HelpdeskSettings from "./pages/HelpdeskSettings";
 import UserManagement from "./pages/UserManagement";
+import PCMonitorDashboard from "./pages/PCMonitorDashboard";
 
 export default function App() {
   const location = useLocation();
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/it" element={<IT />} />
         <Route path="/it-dashboard" element={<ITDashboard />} />
+        <Route path="/pc-monitor" element={<PCMonitorDashboard />} />
         <Route path="/it-deshbord" element={<ITDashboard />} />
         <Route path="/it-preview/:id" element={<ITPreviewPage />} />
         <Route path="/system-info" element={<SystemInfo />} />
