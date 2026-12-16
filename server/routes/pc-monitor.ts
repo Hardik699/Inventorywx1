@@ -104,14 +104,13 @@ const heartbeat: RequestHandler = async (req, res) => {
 const generateSetupCommand: RequestHandler = async (req, res) => {
   const parsed = z.object({
     pcId: z.string().regex(/^PC-(0[1-9]|1[0-9]|2[0-4])$/),
+    baseUrl: z.string().url(),
   }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ success: false, error: "Choose a valid PC." });
+  if (!parsed.success) return res.status(400).json({ success: false, error: "Choose a valid PC and app address." });
 
-  const requestOrigin = req.get("origin");
-  if (!requestOrigin) return res.status(400).json({ success: false, error: "Could not determine this app's address." });
-  const baseUrl = new URL(requestOrigin);
-  if (baseUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(baseUrl.hostname)) {
-    return res.status(400).json({ success: false, error: "PC Monitor setup requires HTTPS." });
+  const baseUrl = new URL(parsed.data.baseUrl);
+  if (baseUrl.protocol !== "https:" || baseUrl.username || baseUrl.password || baseUrl.pathname !== "/" || baseUrl.search || baseUrl.hash || baseUrl.hostname === "localhost" || baseUrl.hostname.endsWith(".localhost") || baseUrl.hostname === "127.0.0.1" || baseUrl.hostname === "::1") {
+    return res.status(400).json({ success: false, error: "Enter the app's reachable HTTPS address, not localhost." });
   }
 
   const token = randomBytes(32).toString("hex");

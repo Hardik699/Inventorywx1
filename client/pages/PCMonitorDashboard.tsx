@@ -93,6 +93,9 @@ export default function PCMonitorDashboard() {
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState("");
   const [setupPcId, setSetupPcId] = useState("PC-01");
+  const [setupBaseUrl, setSetupBaseUrl] = useState(() =>
+    ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname) ? "" : window.location.origin,
+  );
   const [setupCommand, setSetupCommand] = useState("");
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupMessage, setSetupMessage] = useState("");
@@ -185,7 +188,7 @@ export default function PCMonitorDashboard() {
       const response = await inventoryFetch("/api/pc-monitor/setup-command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pcId: setupPcId }),
+        body: JSON.stringify({ pcId: setupPcId, baseUrl: setupBaseUrl.trim() }),
       });
       if (redirectIfInventorySessionMissing(response)) throw new Error("Your session has expired.");
       const result = await response.json();
@@ -224,10 +227,11 @@ export default function PCMonitorDashboard() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
               <h2 className="font-semibold text-white">Connect an office PC</h2>
-              <p className="mt-1 text-sm text-slate-400">Generate and copy the command, then run it in CMD or PowerShell on that Windows PC. It installs an agent for the signed-in Windows user.</p>
+              <p className="mt-1 text-sm text-slate-400">Use the HTTPS app address reachable from the office PC—not localhost. Generate and copy the command, then run it in CMD or PowerShell on that Windows PC.</p>
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-2 text-sm text-slate-300">PC<Select value={setupPcId} onValueChange={(value) => { setSetupPcId(value); setSetupCommand(""); setSetupMessage(""); }}><SelectTrigger className="w-32 border-slate-600 bg-slate-950/60 text-white"><SelectValue /></SelectTrigger><SelectContent className="border-slate-700 bg-slate-900 text-white">{Array.from({ length: 24 }, (_, index) => `PC-${String(index + 1).padStart(2, "0")}`).map((pcId) => <SelectItem key={pcId} value={pcId}>{pcId}</SelectItem>)}</SelectContent></Select></label>
+              <label className="w-full space-y-2 text-sm text-slate-300 sm:w-72">Reachable HTTPS app address<Input type="url" value={setupBaseUrl} onChange={(event) => { setSetupBaseUrl(event.target.value); setSetupCommand(""); setSetupMessage(""); }} placeholder="Paste the app's HTTPS address" className="border-slate-600 bg-slate-950/60 text-white" /></label>
               <Button type="button" onClick={() => void generateSetupCommand()} disabled={setupLoading} className="bg-emerald-500 text-slate-950 hover:bg-emerald-400">{setupLoading ? "Generating…" : "Generate command"}</Button>
             </div>
           </div>
